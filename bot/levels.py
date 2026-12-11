@@ -5,6 +5,7 @@ guardado). Funciona por consulta periódica à API REST, sem ficar conectado.
 """
 import random
 
+from . import avisos
 from .discord_api import DiscordError
 from .util import log, snowflake_ts, vlog
 
@@ -128,10 +129,13 @@ def run(api, cfg, state, history, rng=random):
         prev, u["role_level"] = u["role_level"], lvl
         changed += 1
         if lvl >= 2 and lvl > prev:  # o nível 1 é só o ponto de partida: sem aviso
-            try:
-                api.post(f"/channels/{announce_ch}/messages",
-                         {"content": template.format(id=uid, nome=names[lvl - 1], nivel=lvl),
-                          "allowed_mentions": {"parse": []}})
-            except DiscordError as e:
-                log(f"[niveis] aviso de nível não enviado: HTTP {e.status}")
+            if avisos.enabled(cfg):
+                avisos.anunciar_nivel(api, cfg, state, uid, lvl)
+            else:  # sem mensagens.json: aviso simples do config.json
+                try:
+                    api.post(f"/channels/{announce_ch}/messages",
+                             {"content": template.format(id=uid, nome=names[lvl - 1], nivel=lvl),
+                              "allowed_mentions": {"parse": []}})
+                except DiscordError as e:
+                    log(f"[niveis] aviso de nível não enviado: HTTP {e.status}")
     vlog(f"[niveis] {len(batch)} mensagens lidas, {len(touched)} pessoas ganharam XP, {changed} cargos ajustados")

@@ -1,0 +1,26 @@
+{
+  "levelup": {
+    "channel_id": "1580204823347994714",
+    "gifs": ["assets/levelup1.gif", "assets/levelup2.gif", "assets/levelup3.gif"],
+    "partes": [
+      [
+        {"id": "brinde", "texto": "🍻 Hora do brinde, hóspedes da Taberna!"},
+        {"id": "lareira", "texto": "🔥 A lareira estalou mais alto esta noite!"},
+        {"id": "trombeta", "texto": "📯 Soem as trombetas da Taberna!"}
+      ],
+      [
+        {"id": "caneca", "texto": "{mencao} levantou a caneca e chegou ao nível **{nivel}**: agora é {cargo}!", "combina": {"brinde": 3}},
+        {"id": "fogo", "texto": "{mencao} se aqueceu junto ao fogo e alcançou o nível **{nivel}**: {cargo}!", "combina": {"lareira": 3}},
+        {"id": "eco", "texto": "O nome de {mencao} ecoa pelo salão: nível **{nivel}**, {cargo}!", "combina": {"trombeta": 3}},
+        {"id": "quarto", "texto": "{mencao} ganhou um quarto melhor na pousada: nível **{nivel}**, {cargo}!"},
+        {"id": "padrao", "texto": "{mencao} subiu para o nível **{nivel}** e agora é {cargo} da casa!"}
+      ],
+      [
+        {"id": "volte", "texto": "A casa agradece a visita. Volte sempre! 🛎️"},
+        {"id": "rodada", "texto": "Dizem que a próxima rodada é por conta de quem subiu. 🍺", "combina": {"caneca": 3}},
+        {"id": "ceia", "texto": "O estalajadeiro já preparou a cama e a ceia. 🛏️", "combina": {"quarto": 3, "fogo": 3}}
+      ]
+    ]
+  },
+  "quadro": {"channel_id": "", "top": 10}
+}

@@ -1,7 +1,7 @@
 # TXB — Taberna Xclipse Bot
 
-Bot de Discord que roda **sozinho no GitHub Actions**, sem servidor.
-A cada 15 minutos o GitHub acorda o bot, ele confere o servidor, faz o trabalho e salva o estado (criptografado).
+Bot de Discord que roda **sozinho no GitHub Actions**, sem servidor e sem celular ligado.
+A cada 5 minutos o GitHub acorda o bot, ele confere o servidor, faz o trabalho e salva o estado (criptografado).
 
 ## O que ele faz
 
@@ -16,7 +16,7 @@ A cada 15 minutos o GitHub acorda o bot, ele confere o servidor, faz o trabalho 
 ## Limites (importante)
 
 - O bot aparece **offline** no Discord e **não tem comandos de barra**. Ele só trabalha quando o GitHub o executa.
-- Tudo chega com **até ~15 min de atraso** (e o agendamento do GitHub às vezes atrasa mais). Quem entra no servidor só recebe o `MMB` na próxima execução: deixe a Recepção visível para todos e libere o resto só para o `MMB`.
+- Tudo chega com **até ~10 min de atraso** (e o agendamento do GitHub às vezes atrasa mais). Quem entra no servidor só recebe o `MMB` na próxima execução: deixe a Recepção visível para todos e libere o resto só para o `MMB`.
 - **Reddit pode não funcionar.** O Reddit costuma bloquear leitura sem login vinda de servidores de nuvem como o GitHub. Se bloquear, o log mostra `[reddit] o Reddit recusou a leitura (HTTP 403)` e o resto continua normal.
 - Não existe IP: o Discord não entrega IP de ninguém a bots. O histórico é por ID.
 - O registro de auditoria do Discord só guarda 45 dias. Ocorrências mais antigas que isso, de antes do bot, não aparecem.
@@ -26,7 +26,7 @@ A cada 15 minutos o GitHub acorda o bot, ele confere o servidor, faz o trabalho 
 1. **Criar o bot**: https://discord.com/developers/applications → sua aplicação → aba *Bot*.
    - Copie o token (*Reset Token*).
    - Em *Privileged Gateway Intents*, ligue **Server Members Intent** (precisa para dar o `MMB` a quem entra). Os outros dois ficam desligados.
-2. **Convidar o bot** (se ainda não convidou): `https://discord.com/oauth2/authorize?client_id=1580797346948587582&scope=bot&permissions=309506165888`
+2. **Convidar o bot** (se ainda não convidou): `https://discord.com/oauth2/authorize?client_id=1580797346948587582&scope=bot&permissions=309506198656`
 3. **Ordem dos cargos**: em *Configurações do servidor → Cargos*, arraste o cargo do bot para **acima do `MMB` e dos 10 cargos de nível** (senão o Discord não deixa ele dar os cargos). Dê ao bot acesso aos canais privados (registros).
 4. **Subir o código** com o Ziptogit. Confira se as pastas ocultas `.github/workflows/bot.yml` e `scripts/` chegaram. Se o `bot.yml` não chegou, crie o arquivo pelo site do GitHub (*Add file → Create new file*) com esse caminho e cole o conteúdo.
 5. **Guardar os dois segredos**: no repositório, *Settings → Secrets and variables → Actions → New repository secret*:
@@ -42,14 +42,14 @@ O arquivo já vem preenchido com os IDs do servidor. O que você pode mexer:
   `{"discord_id": "123...", "channel": "https://www.youtube.com/@canal"}`
   Não precisa dizer se é da casa ou de fora: o bot olha os cargos `videos.inside_role_id` (da Taberna) e `videos.outside_role_id` (de fora). Quem não tiver nenhum dos dois, ou tiver saído do servidor, usa `videos.default_kind` (padrão `fora`). Se o link `@canal` não funcionar, use o ID do canal (começa com `UC`).
 - **Mensagens de vídeo**: em `videos.messages` (`taberna` e `fora`). Variáveis: `{mencao}` (cita o dono do ID no Discord, sem notificar), `{nome}`, `{titulo}`, `{url}`. Se esquecer o `{url}`, o bot coloca o link no fim.
-- **Aviso de nível**: `levels.levelup_message`, com `{id}`, `{nome}` e `{nivel}`. XP e velocidade: `xp_per_message`, `cooldown_seconds` e `thresholds` (XP total de cada nível; cada mensagem dá 15–25 XP, no máximo 1 vez por minuto por pessoa).
+- **Aviso de nível** (canal de anúncios, com menção, GIF sorteado e nível): frases, GIFs e canal em `mensagens.json` (`levelup`). Cada parte tem opções; o bot sorteia uma de cada, sem repetir a anterior. `"combina": {"id": 3}` deixa a opção 3x mais provável quando aquela `id` saiu na parte anterior; `"peso"` muda a chance base. Variáveis: `{mencao}`, `{nivel}`, `{cargo}`, `{nome_cargo}`. O bot precisa das permissões Enviar mensagens e **Anexar arquivos** no canal. Sem `mensagens.json`, vale o texto simples `levels.levelup_message`, com `{id}`, `{nome}` e `{nivel}`. XP e velocidade: `xp_per_message`, `cooldown_seconds` e `thresholds` (XP total de cada nível; cada mensagem dá 15–25 XP, no máximo 1 vez por minuto por pessoa).
 - **Reddit**: `reddit.channel_id` já aponta para o canal de vídeos; troque se quiser outro canal. `keywords` aceita várias palavras (ex.: `["xclipse", "exynos"]`) e `message` é o texto (`{sub}`, `{titulo}`, `{autor}`, `{url}`).
 - `videos.forum_tags`: só se o canal de vídeos virar um fórum. Deixe vazio; com log detalhado o bot lista `nome = id` das tags.
 - Mensagens antigas (antes da primeira execução) não dão XP, e vídeos/posts antigos nunca são avisados: na primeira vez o bot só registra o que já existe.
 
 ## Repositório público ou privado
 
-**Público (recomendado):** os minutos do GitHub Actions são ilimitados, então dá para rodar a cada 15 min. Para isso ser seguro:
+**Público (recomendado):** os minutos do GitHub Actions são ilimitados, então dá para rodar a cada 5 min. Para isso ser seguro:
 
 - O **token** fica só nos Secrets (o GitHub nunca mostra nem deixa ler). O código não tem nada secreto.
 - Os **dados** (XP, nomes, histórico de ban/mute) ficam no repositório **criptografados** (AES-256, arquivos `data/*.enc`). Quem olhar vê só lixo ilegível. O texto puro só existe dentro da execução, e o `.gitignore` impede que ele seja enviado.
@@ -58,7 +58,7 @@ O arquivo já vem preenchido com os IDs do servidor. O que você pode mexer:
 
 O que continua público, e é inevitável: o código, o `config.json` (IDs do servidor, canais, cargos e dos YouTubers; ID sozinho não dá acesso a nada, mas mostra a estrutura, inclusive a existência do canal privado de registros), os horários dos commits e o tamanho aproximado dos arquivos criptografados. Qualquer versão antiga dos dados criptografados fica no histórico do Git para sempre, então a `DATA_KEY` precisa ser longa e aleatória, e se um dia vazar, troque-a e apague o histórico.
 
-**Privado:** tudo acima continua valendo, mas o plano grátis dá ~2.000 min/mês e cada execução conta pelo menos 1 minuto. Troque o `cron` do `bot.yml` para `*/30 * * * *` (≈1.440 min/mês). 15 min estouraria (≈2.900).
+**Privado:** tudo acima continua valendo, mas o plano grátis dá ~2.000 min/mês e cada execução conta pelo menos 1 minuto. Troque o `cron` do `bot.yml` para `*/30 * * * *` (≈1.440 min/mês). 5 ou 15 min estourariam o limite.
 
 Se o repositório público ficar 60 dias sem nenhuma atividade, o GitHub desliga workflows agendados. O bot faz um commit de "sinal de vida" a cada 7 dias sem commits para evitar isso. Se um dia aparecer o aviso do GitHub, é só reativar na aba *Actions*.
 
@@ -75,3 +75,7 @@ Para ler o histórico no seu computador: `openssl enc -d -aes-256-cbc -pbkdf2 -i
 ## Testes
 
 `python3 -m unittest discover -s tests -t .` (usa Discord, YouTube e Reddit simulados; não precisa de token).
+
+## Quadro de levels
+
+Crie um canal só de leitura, copie o ID e cole em `quadro.channel_id` no `mensagens.json`. O bot mantém 2 mensagens nele (escada de níveis gerada do `config.json` e quadro de honra com o top 10) e só as edita quando algo muda. Vazio = desligado.

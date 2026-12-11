@@ -1,7 +1,7 @@
 import os
 import sys
 
-from . import levels, members, modlog, reddit, videos
+from . import levels, members, modlog, quadro, reddit, videos
 from .discord_api import DiscordAPI
 from .history import History
 from .util import load_json, log, save_json, scrub
@@ -15,16 +15,19 @@ def main():
     if not token:
         sys.exit("Falta o segredo DISCORD_TOKEN (Settings > Secrets and variables > Actions).")
     cfg = load_json("config.json")
+    cfg["mensagens"] = load_json("mensagens.json", {})  # textos, GIFs e canais dos avisos
+    shared = {}  # dados passados entre módulos na mesma execução (não são salvos)
     state = load_json(STATE_PATH, {})
     history = History(load_json(HISTORY_PATH, {}))
     api = DiscordAPI(token)
 
     steps = [
-        ("membros", members.enabled, lambda: members.run(api, cfg, state)),
+        ("membros", members.enabled, lambda: members.run(api, cfg, state, shared)),
         ("mod", modlog.enabled, lambda: modlog.run(api, cfg, state, history)),
         ("niveis", levels.enabled, lambda: levels.run(api, cfg, state, history)),
         ("videos", videos.enabled, lambda: videos.run(api, cfg, state)),
         ("reddit", reddit.enabled, lambda: reddit.run(api, cfg, state)),
+        ("quadro", quadro.enabled, lambda: quadro.run(api, cfg, state, shared)),
     ]
     failed = False
     for name, check, run in steps:

@@ -24,7 +24,11 @@ class FakeAPI:
         self.audit = {"audit_log_entries": [], "users": []}
         self.calls = []      # escritas: (metodo, caminho, corpo)
         self.fail_posts = False
+        self.fail_files = False
         self.list_forbidden = False
+        self.sent = {}       # id -> mensagem postada pelo bot
+        self.files = []      # (caminho, corpo, nome do arquivo, tamanho)
+        self._seq = 0
 
     def get(self, path, params=None):
         params = params or {}
@@ -44,6 +48,10 @@ class FakeAPI:
             else:
                 msgs = msgs[:params["limit"]]
             return copy.deepcopy(msgs)
+        if parts[0] == "channels" and len(parts) == 4 and parts[2] == "messages":
+            if parts[3] not in self.sent:
+                raise DiscordError(404, None, "GET", path)
+            return copy.deepcopy(self.sent[parts[3]])
         if parts[0] == "channels" and len(parts) == 2:
             return self.channels.get(parts[1], {"type": 0})
         if parts[0] == "guilds" and parts[2] == "members":
@@ -66,8 +74,30 @@ class FakeAPI:
             if method == "DELETE" and parts[5] in roles:
                 roles.remove(parts[5])
 
+    def _store(self, path, body):
+        self._seq += 1
+        mid = f"m{self._seq}"
+        self.sent[mid] = {"id": mid, "content": (body or {}).get("content")}
+        return {"id": mid}
+
     def post(self, path, body=None, reason=None):
         self._write("POST", path, body)
+        return self._store(path, body)
+
+    def post_file(self, path, body, filename, content, content_type="image/gif"):
+        if self.fail_files:
+            raise DiscordError(403, None, "POST", path)
+        self._write("POST", path, body)
+        self.files.append((path, body, filename, len(content)))
+        return self._store(path, body)
+
+    def patch(self, path, body=None, reason=None):
+        mid = path.strip("/").split("/")[-1]
+        if mid not in self.sent:
+            raise DiscordError(404, None, "PATCH", path)
+        self.calls.append(("PATCH", path, body))
+        self.sent[mid]["content"] = body.get("content")
+        return {"id": mid}
 
     def put(self, path, body=None, reason=None):
         self._write("PUT", path, body)

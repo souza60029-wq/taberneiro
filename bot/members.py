@@ -36,7 +36,7 @@ def list_members(api, guild):
     return out
 
 
-def run(api, cfg, state):
+def run(api, cfg, state, shared=None):
     mc = cfg["members"]
     guild = cfg["guild_id"]
     member_role = mc.get("member_role_id") or ""
@@ -53,6 +53,8 @@ def run(api, cfg, state):
                                "(Developer Portal > Bot) e confira se o bot está no servidor")
         raise
 
+    if shared is not None:
+        shared["member_ids"] = {m["user"]["id"] for m in members if m.get("user")}
     grants = failures = 0
     for m in members:
         user = m.get("user") or {}
