@@ -4,7 +4,7 @@ on:
   schedule:
     # A cada 15 minutos. Em repositório PÚBLICO os minutos do GitHub Actions são ilimitados.
     # Em repositório privado o grátis é ~2.000 min/mês: use "*/30 * * * *" (veja o README).
-    - cron: "*/15 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       verbose:
