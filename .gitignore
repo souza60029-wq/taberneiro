@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.tmp
+# dados em texto puro NUNCA vão para o repositório (só os .enc, criptografados)
+data/*.json
+data/*.orig

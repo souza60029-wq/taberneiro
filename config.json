@@ -1,0 +1,63 @@
+{
+  "guild_id": "1580086324252254300",
+
+  "members": {
+    "member_role_id": "1580763023847461026",
+    "give_first_level_role": true
+  },
+
+  "levels": {
+    "xp_channel_ids": ["1580204216582930474", "1580204345696452718"],
+    "levelup_channel_id": "1580204216582930474",
+    "xp_per_message": [15, 25],
+    "cooldown_seconds": 60,
+    "thresholds": [0, 100, 300, 600, 1000, 1500, 2200, 3200, 4500, 6500],
+    "names": ["Viajante", "Peregrino", "Freguês", "Convidado", "Hóspede", "Veterano", "Residente", "Morador", "Ilustre", "Lenda"],
+    "role_ids": [
+      "1580304310456291549",
+      "1580760322493521930",
+      "1580760433600630925",
+      "1580760515825901668",
+      "1580304054356025585",
+      "1580760594598854727",
+      "1580760660424392714",
+      "1580760755614126172",
+      "1580760808244248626",
+      "1580760882781356234"
+    ],
+    "levelup_message": "🍺 <@{id}> subiu para **{nome}**!",
+    "ignore_user_ids": []
+  },
+
+  "videos": {
+    "channel_id": "1580777022828056599",
+    "inside_role_id": "1580265085979336885",
+    "outside_role_id": "1580265770892402761",
+    "default_kind": "fora",
+    "max_age_hours": 72,
+    "ignore_shorts": true,
+    "messages": {
+      "taberna": "🎻 O menestrel {mencao} subiu ao palco da Taberna com vídeo novo!\n{url}",
+      "fora": "🧭 O bardo visitante {mencao} chegou de fora com vídeo novo pra Taberna!\n{url}"
+    },
+    "forum_tags": {"taberna": "", "fora": ""},
+    "creators": [
+      {"discord_id": "596140602299514912", "channel": "https://www.youtube.com/@bad_oh"},
+      {"discord_id": "460891833652871188", "channel": "https://www.youtube.com/@exyluke"},
+      {"discord_id": "1505337693826191400", "channel": "https://www.youtube.com/@s7y1_e"}
+    ]
+  },
+
+  "modlog": {
+    "channel_id": "1580378449355210792",
+    "backfill_on_first_run": true
+  },
+
+  "reddit": {
+    "channel_id": "1580777022828056599",
+    "subreddit": "EmulationOnAndroid",
+    "keywords": ["xclipse"],
+    "max_age_hours": 48,
+    "message": "📰 Saiu um post sobre **Xclipse** no r/{sub}:\n**{titulo}**\npor {autor}\n{url}"
+  }
+}

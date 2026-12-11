@@ -1,0 +1,44 @@
+import os
+import sys
+
+from . import levels, members, modlog, reddit, videos
+from .discord_api import DiscordAPI
+from .history import History
+from .util import load_json, log, save_json, scrub
+
+STATE_PATH = "data/state.json"
+HISTORY_PATH = "data/mod_history.json"
+
+
+def main():
+    token = os.environ.get("DISCORD_TOKEN")
+    if not token:
+        sys.exit("Falta o segredo DISCORD_TOKEN (Settings > Secrets and variables > Actions).")
+    cfg = load_json("config.json")
+    state = load_json(STATE_PATH, {})
+    history = History(load_json(HISTORY_PATH, {}))
+    api = DiscordAPI(token)
+
+    steps = [
+        ("membros", members.enabled, lambda: members.run(api, cfg, state)),
+        ("mod", modlog.enabled, lambda: modlog.run(api, cfg, state, history)),
+        ("niveis", levels.enabled, lambda: levels.run(api, cfg, state, history)),
+        ("videos", videos.enabled, lambda: videos.run(api, cfg, state)),
+        ("reddit", reddit.enabled, lambda: reddit.run(api, cfg, state)),
+    ]
+    failed = False
+    for name, check, run in steps:
+        reason = check(cfg)
+        if reason:
+            log(f"[{name}] desligado: {reason}")
+            continue
+        try:
+            run()
+        except Exception as e:  # um módulo com erro não impede os outros
+            failed = True
+            log(f"[{name}] erro: {type(e).__name__}: {scrub(e)}")
+        finally:
+            save_json(STATE_PATH, state)
+            save_json(HISTORY_PATH, history.data)
+    if failed:
+        sys.exit(1)

@@ -1,0 +1,56 @@
+name: taberna-bot
+
+on:
+  schedule:
+    # A cada 15 minutos. Em repositório PÚBLICO os minutos do GitHub Actions são ilimitados.
+    # Em repositório privado o grátis é ~2.000 min/mês: use "*/30 * * * *" (veja o README).
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      verbose:
+        description: "Log detalhado (num repositório público o log é público!)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: taberna-bot
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATA_KEY: ${{ secrets.DATA_KEY }}
+      DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+      VERBOSE: ${{ inputs.verbose && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descriptografar dados
+        id: dec
+        run: bash scripts/data_crypt.sh decrypt
+
+      - name: Rodar o bot
+        run: python3 -m bot
+
+      # Só roda se a descriptografia deu certo: com chave errada nada é sobrescrito.
+      - name: Criptografar e salvar dados
+        if: always() && steps.dec.outcome == 'success'
+        run: |
+          bash scripts/data_crypt.sh encrypt
+          # Mantém o agendamento vivo: o GitHub desliga workflows agendados de repositório
+          # público sem nenhuma atividade por 60 dias.
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt 604800 ]; then date -u +%F > data/heartbeat.txt; fi
+          git config user.name "taberna-bot"
+          git config user.email "taberna-bot@users.noreply.github.com"
+          git add -A data
+          if ! git diff --cached --quiet; then
+            git commit -m "atualização automática"
+            git pull --rebase -q || true
+            git push
+          fi
