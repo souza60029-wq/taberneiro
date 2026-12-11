@@ -1,6 +1,6 @@
 # TXB — Taberna Xclipse Bot
 
-Bot de Discord que roda **sozinho no GitHub Actions**, sem servidor e sem celular ligado.
+Bot de Discord que roda **sozinho no GitHub Actions**, sem servidor.
 A cada 15 minutos o GitHub acorda o bot, ele confere o servidor, faz o trabalho e salva o estado (criptografado).
 
 ## O que ele faz
