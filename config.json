@@ -9,9 +9,9 @@
   "levels": {
     "xp_channel_ids": ["1580204216582930474", "1580204345696452718"],
     "levelup_channel_id": "1580204216582930474",
-    "xp_per_message": [15, 25],
-    "cooldown_seconds": 60,
-    "thresholds": [0, 100, 300, 600, 1000, 1500, 2200, 3200, 4500, 6500],
+    "xp_per_message": [5, 10],
+    "cooldown_seconds": 180,
+    "thresholds": [0, 350, 800, 1225, 2005, 2650, 3320, 4250, 5150, 6500],
     "names": ["Viajante", "Peregrino", "Freguês", "Convidado", "Hóspede", "Veterano", "Residente", "Morador", "Ilustre", "Lenda"],
     "role_ids": [
       "1580304310456291549",
