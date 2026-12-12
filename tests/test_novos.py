@@ -10,7 +10,7 @@ from unittest import mock
 
 from bot import avisos, discord_api, levels, members, quadro
 from bot.discord_api import DiscordAPI
-from tests.test_bot import BASE, FakeAPI, NoRandom, msg
+from tests.test_bot import BASE, FakeAPI, NoRandom, msg, sf
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MENS = json.load(open(os.path.join(ROOT, "mensagens.json"), encoding="utf-8"))
@@ -249,36 +249,192 @@ class Lancamentos(unittest.TestCase):
         self.assertEqual(self.api.posts(), [])
 
 
+
+class FakeG(FakeAPI):
+    """FakeAPI com servidor, canais, tópicos de fórum e criação de tópico."""
+    def __init__(self):
+        super().__init__()
+        self.threads = []      # tópicos ativos
+        self.created = []
+        self.deleted = []
+        self.guild = {"owner_id": "OWNER"}
+        self.chans = [{"id": "chat", "type": 0}, {"id": "voz", "type": 2}, {"id": "forum", "type": 15}]
+
+    def get(self, path, params=None):
+        parts = path.strip("/").split("/")
+        if parts == ["guilds", "G"]:
+            return self.guild
+        if parts == ["guilds", "G", "channels"]:
+            return self.chans
+        if parts == ["guilds", "G", "threads", "active"]:
+            return {"threads": self.threads}
+        if parts[0] == "channels" and parts[-2:] == ["threads", "archived"] or path.endswith("/threads/archived/public"):
+            return {"threads": []}
+        return super().get(path, params)
+
+    def post(self, path, body=None, reason=None):
+        if path.endswith("/threads"):
+            t = {"id": f"T{len(self.created) + 1}", "parent_id": "forum", "name": body["name"]}
+            self.created.append(t)
+            self.threads.append(t)
+            self.calls.append(("POST", path, body))
+            return t
+        return super().post(path, body, reason)
+
+    def delete(self, path, reason=None):
+        self.deleted.append(path)
+
+
+def cfg_tec():
+    return {"guild_id": "G", "mensagens": {"teclado": {"forum_id": "forum", "comando": "!moji", "tamanho": 64,
+                                                       "canais": [], "admin_user_ids": ["ADM"]}}}
+
+
+def media_msg(mid, url="https://cdn.x/a.gif"):
+    return {"id": sf(BASE, mid), "type": 0, "author": {"id": "U"}, "content": "",
+            "attachments": [{"url": url, "content_type": "image/gif", "filename": "a.gif"}], "embeds": []}
+
+
 class Teclado(unittest.TestCase):
     def setUp(self):
         import tempfile
         from bot import teclado
         self.t = teclado
         self.dir = tempfile.mkdtemp()
-        for n in ("a.gif", "b.png", "ruim nome.gif", "x.txt"):
-            open(os.path.join(self.dir, n), "wb").write(b"x")
-        self.cfg = {"mensagens": {"teclado": {"channel_id": "T"}}}
-        self.api = FakeAPI()
+        self.cfg = cfg_tec()
+        self.api = FakeG()
         self.state = {}
-        self.api.delete = lambda path, reason=None: self.api.calls.append(("DELETE", path, None))
+        self.api.messages["chat"] = [{"id": sf(BASE - 100), "type": 0, "author": {"id": "U"}, "content": "x"}]
 
-    def go(self):
-        self.t.run(self.api, self.cfg, self.state, pasta=self.dir, repo="o/r", branch="main")
+    def go(self, baixar=lambda u: b"DADOS", conv=lambda d, t: (b"GIF89a-ok", "gif")):
+        self.t.run(self.api, self.cfg, self.state, pasta=self.dir, repo="o/r", branch="main",
+                   baixar_fn=baixar, converter_fn=conv)
 
-    def test_posta_link_so_das_imagens_validas(self):
-        self.go()
-        textos = [c[2]["content"] for c in self.api.posts()]
-        self.assertEqual(textos, ["https://raw.githubusercontent.com/o/r/main/emojis/a.gif",
-                                  "https://raw.githubusercontent.com/o/r/main/emojis/b.png"])
+    def comando(self, texto, autor="OWNER", seq=10, ref=True):
+        m = {"id": sf(BASE + 5, seq), "type": 19, "author": {"id": autor}, "content": texto}
+        if ref:
+            m["message_reference"] = {"message_id": "ORIG", "channel_id": "chat"}
+            m["referenced_message"] = media_msg(1)
+        self.api.messages["chat"].append(m)
 
-    def test_nao_repete_e_apaga_removido(self):
-        self.go()
-        self.go()
-        self.assertEqual(len(self.api.posts()), 2)
-        os.remove(os.path.join(self.dir, "a.gif"))
-        self.go()
-        self.assertTrue(any(c[0] == "DELETE" for c in self.api.calls))
-        self.assertNotIn("a.gif", self.state["teclado"])
+    def test_slug_e_achar_midia(self):
+        self.assertEqual(self.t.slug("Emoções!"), "emocoes")
+        self.assertEqual(self.t.achar_midia({"embeds": [{"video": {"url": "https://t/x.mp4"}, "thumbnail": {"url": "https://t/x.png"}}]}), "https://t/x.mp4")
+        self.assertIsNone(self.t.achar_midia({"attachments": [{"url": "u", "filename": "a.txt", "content_type": "text/plain"}]}))
 
-    def test_desligado_sem_canal(self):
+    def test_fluxo_completo_em_duas_execucoes(self):
+        self.go()  # semeia o cursor
+        self.comando("!moji hamster Emoções")
+        self.go()  # salva o arquivo; link só na próxima
+        self.assertTrue(os.path.exists(os.path.join(self.dir, "emocoes", "hamster.gif")))
+        self.assertEqual([c for c in self.api.posts() if "raw.github" in str(c[2])], [])
+        self.assertTrue(any("salvo no teclado" in str(c[2]) for c in self.api.posts()))
+        self.go()  # agora posta no tópico (criado, pois não existia)
+        self.assertEqual(self.api.created[0]["name"], "Emocoes")
+        link = [c for c in self.api.posts() if "raw.github" in str(c[2])]
+        self.assertEqual(len(link), 1)
+        self.assertEqual(link[0][1], "/channels/T1/messages")
+        self.assertEqual(link[0][2]["content"], "https://raw.githubusercontent.com/o/r/main/emojis/emocoes/hamster.gif")
+        self.go()
+        self.assertEqual(len([c for c in self.api.posts() if "raw.github" in str(c[2])]), 1)
+
+    def test_usa_topico_existente_com_nome_parecido(self):
+        self.api.threads.append({"id": "TOP", "parent_id": "forum", "name": "Emoções"})
+        os.makedirs(os.path.join(self.dir, "emocoes"))
+        open(os.path.join(self.dir, "emocoes", "a.gif"), "wb").write(b"x")
+        self.go()
+        self.go()
+        self.assertEqual(self.api.created, [])
+        self.assertEqual([c[1] for c in self.api.posts()], ["/channels/TOP/messages"])
+
+    def test_remover_arquivo_apaga_mensagem(self):
+        os.makedirs(os.path.join(self.dir, "emocoes"))
+        f = os.path.join(self.dir, "emocoes", "a.gif")
+        open(f, "wb").write(b"x")
+        self.go()
+        self.go()
+        os.remove(f)
+        self.go()
+        self.assertEqual(len(self.api.deleted), 1)
+        self.assertEqual(self.state["moji"]["posts"], {})
+
+    def test_so_dono_ou_admin(self):
+        self.go()
+        self.comando("!moji x geral", autor="INTRUSO")
+        self.go()
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "geral")))
+        self.comando("!moji y geral", autor="ADM", seq=11)
+        self.go()
+        self.assertTrue(os.path.exists(os.path.join(self.dir, "geral", "y.gif")))
+
+    def test_erros_orientam_sem_quebrar(self):
+        self.go()
+        self.comando("!moji", seq=10)
+        self.comando("!moji a b", seq=11, ref=False)
+        self.go()
+        textos = " ".join(str(c[2]) for c in self.api.posts())
+        self.assertIn("Use:", textos)
+        self.assertIn("Responda a uma mensagem", textos)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "b")))
+
+    def test_nome_repetido_e_falha_de_conversao(self):
+        self.go()
+        self.comando("!moji a t", seq=10)
+        self.go()
+        self.comando("!moji a t", seq=11)
+        self.go()
+        self.assertIn("Já existe", " ".join(str(c[2]) for c in self.api.posts()))
+        def ruim(d, t):
+            raise ValueError("x")
+        self.comando("!moji b t", seq=12)
+        self.go(conv=ruim)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "t", "b.gif")))
+
+    def test_ignora_arquivos_soltos_e_nomes_ruins(self):
+        open(os.path.join(self.dir, "solto.gif"), "wb").write(b"x")
+        os.makedirs(os.path.join(self.dir, "Ruim Nome"))
+        open(os.path.join(self.dir, "Ruim Nome", "a.gif"), "wb").write(b"x")
+        self.assertEqual(self.t.listar(self.dir), {})
+
+    def test_desligado(self):
         self.assertIsNotNone(self.t.enabled({"mensagens": {"teclado": {}}}))
+
+
+class Conversao(unittest.TestCase):
+    def test_gif_animado_vira_pequeno(self):
+        from PIL import Image
+        import io
+        frames = [Image.new("RGB", (240, 240), (i * 10 % 255, 50, 90)) for i in range(30)]
+        b = io.BytesIO()
+        frames[0].save(b, "GIF", save_all=True, append_images=frames[1:], duration=40, loop=0)
+        from bot import teclado
+        out, ext = teclado.converter(b.getvalue(), 64)
+        self.assertEqual(ext, "gif")
+        im = Image.open(io.BytesIO(out))
+        self.assertLessEqual(max(im.size), 64)
+        self.assertGreater(im.n_frames, 1)
+        self.assertLessEqual(len(out), 256 * 1024)
+
+    def test_png_estatico(self):
+        from PIL import Image
+        import io
+        b = io.BytesIO()
+        Image.new("RGBA", (300, 100), (255, 0, 0, 255)).save(b, "PNG")
+        from bot import teclado
+        out, ext = teclado.converter(b.getvalue(), 64)
+        self.assertEqual(ext, "png")
+        self.assertEqual(Image.open(io.BytesIO(out)).size, (64, 21))
+
+    @unittest.skipUnless(__import__("shutil").which("ffmpeg"), "sem ffmpeg")
+    def test_video_vira_gif(self):
+        import subprocess, tempfile, io
+        from PIL import Image
+        from bot import teclado
+        d = tempfile.mkdtemp()
+        mp4 = os.path.join(d, "v.mp4")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=15:duration=2",
+                        "-pix_fmt", "yuv420p", mp4], check=True)
+        out, ext = teclado.converter(open(mp4, "rb").read(), 64)
+        self.assertEqual(ext, "gif")
+        self.assertLessEqual(len(out), 256 * 1024)
+        self.assertGreater(Image.open(io.BytesIO(out)).n_frames, 3)

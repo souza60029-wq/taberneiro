@@ -1,66 +1,342 @@
-"""Teclado de emojis: o bot posta, num canal, o link de cada imagem da pasta emojis/.
+"""Teclado de emojis por comando.
 
-Cada arquivo vira uma mensagem só com o link (o Discord mostra a imagem). Para usar, segure a
-mensagem, copie o texto e cole no chat. Para adicionar: coloque a imagem (já pequena) em emojis/.
-Para remover: apague o arquivo da pasta e o bot apaga a mensagem.
-Só funciona dentro do GitHub Actions (usa GITHUB_REPOSITORY para montar o link).
+O dono responde a uma mensagem que tenha GIF/imagem com:   !moji nome teclado
+O bot baixa a mídia, reduz para o tamanho de emoji, guarda no repositório em
+emojis/<teclado>/<nome>.gif e, na execução seguinte (depois do arquivo ir para o GitHub), posta o
+link dele no tópico do fórum cujo nome é o teclado (cria o tópico se não existir).
+Para usar: segure a mensagem do link, copie o texto e cole no chat.
+Para remover: apague o arquivo da pasta emojis/<teclado>/ e o bot apaga a mensagem.
+
+Precisa do "Message Content Intent" ligado no Portal de Desenvolvedores (para ler o comando).
+Programas extras (Pillow e ffmpeg) são instalados sozinhos, só na primeira vez que um comando os exigir.
 """
+import io
 import os
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unicodedata
+import urllib.error
 import urllib.parse
+import urllib.request
 
 from .discord_api import DiscordError
+from .levels import fetch_new
 from .util import log, vlog
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXT = (".gif", ".png", ".webp", ".jpg", ".jpeg")
-NOME_OK = re.compile(r"[A-Za-z0-9._-]+")
+LIMITE_ARQUIVO = 256 * 1024
+LIMITE_DOWNLOAD = 30 * 1024 * 1024
+TIPOS_TEXTO = {0, 5}  # canais de texto e de anúncio
+LIB_DIR = os.path.join(tempfile.gettempdir(), "txb_pylibs")
+
+
+# ---------- utilidades ----------
+def fold(s):
+    s = unicodedata.normalize("NFKD", s or "")
+    return "".join(c for c in s if not unicodedata.combining(c)).casefold()
+
+
+def slug(s):
+    return re.sub(r"[^a-z0-9_-]", "", fold(s))[:32]
 
 
 def enabled(cfg):
-    if not cfg.get("mensagens", {}).get("teclado", {}).get("channel_id"):
-        return "teclado.channel_id vazio"
+    if not cfg.get("mensagens", {}).get("teclado", {}).get("forum_id"):
+        return "teclado.forum_id vazio"
+    if not cfg.get("guild_id"):
+        return "guild_id vazio"
     if not os.environ.get("GITHUB_REPOSITORY"):
         return "GITHUB_REPOSITORY ausente (só funciona no GitHub Actions)"
     return None
 
 
+def link(repo, branch, teclado, arquivo):
+    return f"https://raw.githubusercontent.com/{repo}/{branch}/emojis/{urllib.parse.quote(teclado)}/{urllib.parse.quote(arquivo)}"
+
+
 def listar(pasta):
+    """{teclado: [arquivos]} das subpastas de emojis/ (arquivos soltos na raiz são ignorados)."""
+    out = {}
     try:
-        nomes = sorted(os.listdir(pasta))
+        pastas = sorted(os.listdir(pasta))
     except OSError:
-        return []
-    return [n for n in nomes if n.lower().endswith(EXT) and NOME_OK.fullmatch(n)]
+        return out
+    for t in pastas:
+        d = os.path.join(pasta, t)
+        if not os.path.isdir(d) or slug(t) != t:
+            continue
+        fs = [f for f in sorted(os.listdir(d)) if f.lower().endswith(EXT) and re.fullmatch(r"[A-Za-z0-9._-]+", f)]
+        if fs:
+            out[t] = fs
+    return out
 
 
-def link(repo, branch, nome):
-    return f"https://raw.githubusercontent.com/{repo}/{branch}/emojis/{urllib.parse.quote(nome)}"
+# ---------- instalação sob demanda ----------
+def _pillow():
+    try:
+        from PIL import Image
+        return Image
+    except ImportError:
+        log("[teclado] instalando Pillow (só na primeira vez)")
+        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--target", LIB_DIR, "pillow"], check=True)
+        sys.path.insert(0, LIB_DIR)
+        from PIL import Image
+        return Image
 
 
-def run(api, cfg, state, pasta=None, repo=None, branch=None):
-    canal = cfg["mensagens"]["teclado"]["channel_id"]
-    pasta = pasta or os.path.join(ROOT, "emojis")
-    repo = repo or os.environ["GITHUB_REPOSITORY"]
-    branch = branch or os.environ.get("TECLADO_BRANCH", "main")
-    st = state.setdefault("teclado", {})
-    arquivos = listar(pasta)
+def _ffmpeg():
+    if shutil.which("ffmpeg"):
+        return "ffmpeg"
+    log("[teclado] instalando ffmpeg (só na primeira vez)")
+    subprocess.run("sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg", shell=True, check=True)
+    return "ffmpeg"
 
-    for nome in [n for n in st if n not in arquivos]:  # arquivo removido: apaga a mensagem
-        item = st.pop(nome)
+
+# ---------- download e conversão ----------
+def baixar(url):
+    u = urllib.parse.urlparse(url)
+    if u.scheme != "https" or not u.hostname or re.fullmatch(r"[0-9.:]+", u.hostname):
+        raise ValueError("endereço não permitido")
+    req = urllib.request.Request(url, headers={"User-Agent": "taberna-bot/1.0"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        dados = r.read(LIMITE_DOWNLOAD + 1)
+    if len(dados) > LIMITE_DOWNLOAD:
+        raise ValueError("arquivo grande demais")
+    return dados
+
+
+def _e_video(dados):
+    return dados[4:8] == b"ftyp" or dados[:4] == b"\x1a\x45\xdf\xa3"  # mp4/mov ou webm
+
+
+def converter_imagem(dados, tamanho=64, limite=LIMITE_ARQUIVO):
+    Image = _pillow()
+    im = Image.open(io.BytesIO(dados))
+    n = getattr(im, "n_frames", 1)
+    frames = []
+    for i in range(n):
+        im.seek(i)
+        f = im.convert("RGBA")
+        f.thumbnail((tamanho, tamanho), Image.LANCZOS)
+        frames.append((f, max(20, im.info.get("duration", 60))))
+    if len(frames) == 1:
+        buf = io.BytesIO()
+        frames[0][0].save(buf, "PNG", optimize=True)
+        return buf.getvalue(), "png"
+    passo = max(1, n // 100)
+    while True:
+        sel = frames[::passo]
+        pal = [f.convert("P", palette=Image.ADAPTIVE, colors=128) for f, _ in sel]
+        buf = io.BytesIO()
+        pal[0].save(buf, "GIF", save_all=True, append_images=pal[1:], loop=0, optimize=True,
+                    duration=[min(d * passo, 1000) for _, d in sel])
+        if buf.tell() <= limite or len(sel) <= 4:
+            return buf.getvalue(), "gif"
+        passo += 1
+
+
+def converter_video(dados, tamanho=64, limite=LIMITE_ARQUIVO):
+    ff = _ffmpeg()
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = os.path.join(d, "in"), os.path.join(d, "out.gif")
+        open(src, "wb").write(dados)
+        for fps, t in ((12, tamanho), (8, tamanho), (8, int(tamanho * 0.75)), (6, int(tamanho * 0.5))):
+            vf = (f"fps={fps},scale={t}:{t}:force_original_aspect_ratio=decrease:flags=lanczos,"
+                  "split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse")
+            subprocess.run([ff, "-y", "-loglevel", "error", "-t", "6", "-i", src, "-vf", vf, "-loop", "0", dst],
+                           check=True, timeout=120)
+            out = open(dst, "rb").read()
+            if len(out) <= limite:
+                break
+        return out, "gif"
+
+
+def converter(dados, tamanho=64):
+    if _e_video(dados):
+        return converter_video(dados, tamanho)
+    return converter_imagem(dados, tamanho)
+
+
+def achar_midia(msg):
+    """URL da mídia de uma mensagem: anexo de imagem, ou vídeo/imagem de um embed (GIF do Tenor etc.)."""
+    for a in msg.get("attachments", []):
+        ct = a.get("content_type") or ""
+        if ct.startswith("image/") or a.get("filename", "").lower().endswith(EXT):
+            return a.get("url")
+    for e in msg.get("embeds", []):
+        for k in ("video", "image", "thumbnail"):
+            if (e.get(k) or {}).get("url"):
+                return e[k]["url"]
+    return None
+
+
+# ---------- comandos ----------
+def _responder(api, msg, texto):
+    try:
+        api.post(f"/channels/{msg['channel_id']}/messages",
+                 {"content": texto, "message_reference": {"message_id": msg["id"]},
+                  "allowed_mentions": {"parse": [], "replied_user": False}})
+    except (DiscordError, KeyError):
+        pass
+
+
+def _canais(api, cfg):
+    tc = cfg["mensagens"]["teclado"]
+    if tc.get("canais"):
+        return [str(c) for c in tc["canais"]]
+    rows = api.get(f"/guilds/{cfg['guild_id']}/channels")
+    return [c["id"] for c in rows if c.get("type") in TIPOS_TEXTO]
+
+
+def processar_comandos(api, cfg, state, pasta, baixar_fn, converter_fn):
+    tc = cfg["mensagens"]["teclado"]
+    st = state.setdefault("moji", {})
+    cursores = st.setdefault("cursores", {})
+    comando = tc.get("comando", "!moji").lower()
+    donos = None
+    for ch in _canais(api, cfg):
+        cur = cursores.get(ch)
+        try:
+            if cur is None:
+                ult = api.get(f"/channels/{ch}/messages", params={"limit": 1})
+                cursores[ch] = ult[0]["id"] if ult else "0"
+                continue
+            msgs = fetch_new(api, ch, cur)
+        except DiscordError:
+            continue  # sem acesso a esse canal
+        if msgs:
+            cursores[ch] = msgs[-1]["id"]
+        for m in msgs:
+            partes = (m.get("content") or "").split()
+            if not partes or partes[0].lower() != comando or (m.get("author") or {}).get("bot"):
+                continue
+            if donos is None:
+                g = api.get(f"/guilds/{cfg['guild_id']}")
+                donos = {str(g.get("owner_id"))} | {str(x) for x in tc.get("admin_user_ids", [])}
+            if m["author"]["id"] not in donos:
+                continue
+            m.setdefault("channel_id", ch)
+            _um_comando(api, cfg, pasta, m, partes[1:], baixar_fn, converter_fn)
+
+
+def _um_comando(api, cfg, pasta, m, args, baixar_fn, converter_fn):
+    nome = slug(args[0]) if args else ""
+    teclado = slug(args[1]) if len(args) > 1 else "geral"
+    if not nome or not teclado:
+        return _responder(api, m, "Use: responda a um GIF ou imagem com `!moji nome teclado`.")
+    ref = m.get("referenced_message")
+    if not ref and (m.get("message_reference") or {}).get("message_id"):
+        try:
+            mr = m["message_reference"]
+            ref = api.get(f"/channels/{mr.get('channel_id', m['channel_id'])}/messages/{mr['message_id']}")
+        except DiscordError:
+            ref = None
+    url = achar_midia(ref or {})
+    if not url:
+        return _responder(api, m, "Responda a uma mensagem que tenha GIF ou imagem.")
+    destino = os.path.join(pasta, teclado)
+    if any(os.path.exists(os.path.join(destino, nome + e)) for e in EXT):
+        return _responder(api, m, f"Já existe `{nome}` no teclado `{teclado}`. Escolha outro nome.")
+    try:
+        saida, ext = converter_fn(baixar_fn(url), cfg["mensagens"]["teclado"].get("tamanho", 64))
+    except Exception as e:  # download, formato ou conversão
+        log(f"[teclado] não consegui converter uma mídia: {type(e).__name__}")
+        return _responder(api, m, "Não consegui converter essa mídia. Tente outra.")
+    os.makedirs(destino, exist_ok=True)
+    open(os.path.join(destino, f"{nome}.{ext}"), "wb").write(saida)
+    _responder(api, m, f"✅ `{nome}` salvo no teclado `{teclado}`. Aparece no fórum em alguns minutos.")
+
+
+# ---------- fórum ----------
+def _achar_topico(api, cfg, teclado):
+    forum = cfg["mensagens"]["teclado"]["forum_id"]
+    lotes = []
+    try:
+        lotes.append(api.get(f"/guilds/{cfg['guild_id']}/threads/active").get("threads", []))
+    except DiscordError:
+        pass
+    try:
+        lotes.append(api.get(f"/channels/{forum}/threads/archived/public", params={"limit": 100}).get("threads", []))
+    except DiscordError:
+        pass
+    for lote in lotes:
+        for t in lote:
+            if str(t.get("parent_id")) == str(forum) and slug(t.get("name", "")) == teclado:
+                return t["id"]
+    return None
+
+
+def _topico(api, cfg, st, teclado):
+    ids = st.setdefault("topicos", {})
+    if teclado in ids:
+        return ids[teclado]
+    tid = _achar_topico(api, cfg, teclado)
+    if not tid:
+        forum = cfg["mensagens"]["teclado"]["forum_id"]
+        t = api.post(f"/channels/{forum}/threads",
+                     {"name": teclado.replace("-", " ").replace("_", " ").title(),
+                      "auto_archive_duration": 10080,
+                      "message": {"content": f"Teclado **{teclado}**: segure um link, copie o texto e cole no chat.",
+                                  "allowed_mentions": {"parse": []}}})
+        tid = t["id"]
+    ids[teclado] = tid
+    return tid
+
+
+def _postar(api, cfg, st, teclado, texto):
+    for tentativa in (1, 2):
+        tid = _topico(api, cfg, st, teclado)
+        try:
+            return tid, api.post(f"/channels/{tid}/messages", {"content": texto, "allowed_mentions": {"parse": []}})
+        except DiscordError as e:
+            st["topicos"].pop(teclado, None)
+            if tentativa == 2 or e.status not in (404, 400, 403):
+                raise
+            try:  # tópico arquivado: reabre
+                api.patch(f"/channels/{tid}", {"archived": False})
+                st["topicos"][teclado] = tid
+            except DiscordError:
+                pass
+
+
+def sincronizar(api, cfg, state, pasta, repo, branch):
+    st = state.setdefault("moji", {})
+    posts = st.setdefault("posts", {})
+    pend = set(st.get("pendentes", []))
+    arquivos = {f"{t}/{f}": (t, f) for t, fs in listar(pasta).items() for f in fs}
+
+    for chave in [k for k in posts if k not in arquivos]:  # arquivo removido: apaga a mensagem
+        item = posts.pop(chave)
         try:
             api.delete(f"/channels/{item['channel']}/messages/{item['id']}")
         except DiscordError as e:
             if e.status != 404:
                 log(f"[teclado] não consegui apagar uma mensagem (HTTP {e.status})")
-    for nome in arquivos:
-        item = st.get(nome)
-        if item and item.get("channel") == canal:
+    for chave, (t, f) in arquivos.items():
+        if chave in posts:
+            continue
+        if chave not in pend:  # 1ª vez que vê: só posta na próxima, depois do arquivo estar no GitHub
+            pend.add(chave)
             continue
         try:
-            msg = api.post(f"/channels/{canal}/messages",
-                           {"content": link(repo, branch, nome), "allowed_mentions": {"parse": []}})
+            tid, msg = _postar(api, cfg, st, t, link(repo, branch, t, f))
         except DiscordError as e:
             log(f"[teclado] não consegui postar (HTTP {e.status}); tento na próxima")
-            break
-        st[nome] = {"id": msg["id"], "channel": canal}
-    vlog(f"[teclado] {len(arquivos)} imagens na pasta")
+            continue
+        posts[chave] = {"id": msg["id"], "channel": tid}
+        pend.discard(chave)
+    st["pendentes"] = sorted(k for k in pend if k in arquivos and k not in posts)
+    vlog(f"[teclado] {len(arquivos)} imagens, {len(st['pendentes'])} aguardando")
+
+
+def run(api, cfg, state, pasta=None, repo=None, branch=None, baixar_fn=baixar, converter_fn=converter):
+    pasta = pasta or os.path.join(ROOT, "emojis")
+    repo = repo or os.environ["GITHUB_REPOSITORY"]
+    branch = branch or os.environ.get("TECLADO_BRANCH", "main")
+    state.pop("teclado", None)  # estado da versão antiga
+    processar_comandos(api, cfg, state, pasta, baixar_fn, converter_fn)
+    sincronizar(api, cfg, state, pasta, repo, branch)

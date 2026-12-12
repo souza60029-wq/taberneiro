@@ -2,7 +2,7 @@ name: taberna-bot
 
 on:
   schedule:
-    # A cada 15 minutos. Em repositório PÚBLICO os minutos do GitHub Actions são ilimitados.
+    # A cada 5 minutos. Em repositório PÚBLICO os minutos do GitHub Actions são ilimitados.
     # Em repositório privado o grátis é ~2.000 min/mês: use "*/30 * * * *" (veja o README).
     - cron: "*/5 * * * *"
   workflow_dispatch:
@@ -58,7 +58,7 @@ jobs:
           if [ $(( $(date +%s) - last )) -gt 604800 ]; then date -u +%F > data/heartbeat.txt; fi
           git config user.name "taberna-bot"
           git config user.email "taberna-bot@users.noreply.github.com"
-          git add -A data
+          git add -A data emojis
           if ! git diff --cached --quiet; then
             git commit -m "atualização automática"
             git pull --rebase -q || true
