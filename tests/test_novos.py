@@ -247,3 +247,38 @@ class Lancamentos(unittest.TestCase):
             raise urllib.error.URLError("x")
         self.l.run(self.api, self.cfg, self.state, fetch=f)
         self.assertEqual(self.api.posts(), [])
+
+
+class Teclado(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from bot import teclado
+        self.t = teclado
+        self.dir = tempfile.mkdtemp()
+        for n in ("a.gif", "b.png", "ruim nome.gif", "x.txt"):
+            open(os.path.join(self.dir, n), "wb").write(b"x")
+        self.cfg = {"mensagens": {"teclado": {"channel_id": "T"}}}
+        self.api = FakeAPI()
+        self.state = {}
+        self.api.delete = lambda path, reason=None: self.api.calls.append(("DELETE", path, None))
+
+    def go(self):
+        self.t.run(self.api, self.cfg, self.state, pasta=self.dir, repo="o/r", branch="main")
+
+    def test_posta_link_so_das_imagens_validas(self):
+        self.go()
+        textos = [c[2]["content"] for c in self.api.posts()]
+        self.assertEqual(textos, ["https://raw.githubusercontent.com/o/r/main/emojis/a.gif",
+                                  "https://raw.githubusercontent.com/o/r/main/emojis/b.png"])
+
+    def test_nao_repete_e_apaga_removido(self):
+        self.go()
+        self.go()
+        self.assertEqual(len(self.api.posts()), 2)
+        os.remove(os.path.join(self.dir, "a.gif"))
+        self.go()
+        self.assertTrue(any(c[0] == "DELETE" for c in self.api.calls))
+        self.assertNotIn("a.gif", self.state["teclado"])
+
+    def test_desligado_sem_canal(self):
+        self.assertIsNotNone(self.t.enabled({"mensagens": {"teclado": {}}}))
