@@ -1,0 +1,25 @@
+{
+  "channel_id": "1581112273697509446",
+  "repos": [
+    {
+      "nome": "Winlator Ludashi",
+      "repo": "StevenMXZ/Winlator-Ludashi"
+    },
+    {
+      "nome": "Ludashi Plus",
+      "repo": "squalle0nhart/winlator_ludashi_plus"
+    },
+    {
+      "nome": "GameNative",
+      "repo": "utkarshdalal/GameNative"
+    },
+    {
+      "nome": "Bachata S4",
+      "repo": "JICA98/Bachata-S4"
+    },
+    {
+      "nome": "BananaNative",
+      "repo": "Raphix91/BananaNative"
+    }
+  ]
+}

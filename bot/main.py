@@ -1,7 +1,7 @@
 import os
 import sys
 
-from . import levels, members, modlog, quadro, reddit, videos
+from . import lancamentos, levels, members, modlog, quadro, reddit, videos
 from .discord_api import DiscordAPI
 from .history import History
 from .util import load_json, log, save_json, scrub
@@ -16,6 +16,7 @@ def main():
         sys.exit("Falta o segredo DISCORD_TOKEN (Settings > Secrets and variables > Actions).")
     cfg = load_json("config.json")
     cfg["mensagens"] = load_json("mensagens.json", {})  # textos, GIFs e canais dos avisos
+    cfg["mensagens"]["lancamentos"] = load_json("lancamentos.json", {})
     shared = {}  # dados passados entre módulos na mesma execução (não são salvos)
     state = load_json(STATE_PATH, {})
     history = History(load_json(HISTORY_PATH, {}))
@@ -27,6 +28,7 @@ def main():
         ("niveis", levels.enabled, lambda: levels.run(api, cfg, state, history)),
         ("videos", videos.enabled, lambda: videos.run(api, cfg, state)),
         ("reddit", reddit.enabled, lambda: reddit.run(api, cfg, state)),
+        ("lancamentos", lancamentos.enabled, lambda: lancamentos.run(api, cfg, state)),
         ("quadro", quadro.enabled, lambda: quadro.run(api, cfg, state, shared)),
     ]
     failed = False

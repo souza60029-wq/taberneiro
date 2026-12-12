@@ -201,3 +201,49 @@ class Multipart(unittest.TestCase):
         self.assertEqual(partes["files[0]"].get_payload(decode=True), b"GIF89a\x00\xff")
         with self.assertRaises(ValueError):
             DiscordAPI("t").post_file("/x", {}, "../a.gif", b"")
+
+
+class Lancamentos(unittest.TestCase):
+    def setUp(self):
+        from bot import lancamentos
+        self.l = lancamentos
+        self.cfg = {"mensagens": {"lancamentos": {"channel_id": "L", "repos": [{"nome": "P", "repo": "a/b"}]}}}
+        self.api = FakeAPI()
+        self.state = {}
+
+    def rel(self, i, **kw):
+        r = {"id": i, "name": f"v{i}", "tag_name": f"v{i}", "html_url": f"https://x/{i}",
+             "published_at": f"2026-12-{i:02d}T00:00:00Z", "body": "- corrigido\n![img](http://i)\n<!-- c -->",
+             "assets": [{"name": "app.apk", "browser_download_url": "https://x/app.apk"}, {"name": "a.zip", "browser_download_url": "u"}]}
+        r.update(kw)
+        return r
+
+    def test_desligado(self):
+        self.assertIsNotNone(self.l.enabled({"mensagens": {}}))
+        self.assertIsNone(self.l.enabled(self.cfg))
+
+    def test_primeira_vez_nao_posta_depois_posta_novo(self):
+        self.l.run(self.api, self.cfg, self.state, fetch=lambda u: [self.rel(1), self.rel(2)])
+        self.assertEqual(self.api.posts(), [])
+        self.l.run(self.api, self.cfg, self.state, fetch=lambda u: [self.rel(3), self.rel(1), self.rel(2), self.rel(4, draft=True)])
+        self.assertEqual(len(self.api.posts()), 1)
+        body = self.api.posts()[0][2]
+        self.assertIn("P: v3", body["embeds"][0]["title"])
+        self.assertNotIn("img", body["embeds"][0]["description"])
+        botoes = body["components"][0]["components"]
+        self.assertEqual([b["label"] for b in botoes], ["Ver no GitHub do desenvolvedor"])
+        self.l.run(self.api, self.cfg, self.state, fetch=lambda u: [self.rel(3), self.rel(1), self.rel(2)])
+        self.assertEqual(len(self.api.posts()), 1)
+
+    def test_changelog_longo_e_sem_apk(self):
+        r = self.rel(5, body="linha\n" * 2000, assets=[])
+        b = self.l.montar("P", r)
+        self.assertLessEqual(len(b["embeds"][0]["description"]), 3600)
+        self.assertEqual(b["components"][0]["components"][0]["label"], "Ver no GitHub do desenvolvedor")
+
+    def test_erro_de_rede_nao_quebra(self):
+        import urllib.error
+        def f(u):
+            raise urllib.error.URLError("x")
+        self.l.run(self.api, self.cfg, self.state, fetch=f)
+        self.assertEqual(self.api.posts(), [])

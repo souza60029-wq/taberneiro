@@ -79,3 +79,7 @@ Para ler o histórico no seu computador: `openssl enc -d -aes-256-cbc -pbkdf2 -i
 ## Quadro de levels
 
 Crie um canal só de leitura, copie o ID e cole em `quadro.channel_id` no `mensagens.json`. O bot mantém 2 mensagens nele (escada de níveis gerada do `config.json` e quadro de honra com o top 10) e só as edita quando algo muda. Vazio = desligado.
+
+## Lançamentos
+
+`lancamentos.json`: `channel_id` do canal e a lista `repos` (`nome` e `repo` no formato `dono/repositorio`). O bot posta cada release nova com o changelog e um botão que leva à página da versão no GitHub do desenvolvedor. Na primeira execução as versões existentes só são marcadas como vistas. Vazio = desligado. Opcional: `GITHUB_TOKEN: ${{ github.token }}` no `env` do workflow aumenta o limite de consultas à API do GitHub.
