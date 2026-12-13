@@ -86,6 +86,8 @@ def anunciar_nivel(api, cfg, state, uid, nivel, rng=random):
     valores = {"mencao": f"<@{uid}>", "nivel": nivel, "nome_cargo": nome,
                "cargo": f"<@&{role_id}>" if role_id else nome}
     texto, picks = montar(lv["partes"], valores, st.get("ultimo"), rng)
+    if lv.get("tag"):  # etiqueta na 1ª linha: aparece na notificação
+        texto = f"{lv['tag']}\n{texto}"
     # só a pessoa é notificada; o cargo aparece colorido, mas ninguém do cargo recebe aviso
     body = {"content": texto, "allowed_mentions": {"users": [uid]}}
     path = f"/channels/{lv['channel_id']}/messages"

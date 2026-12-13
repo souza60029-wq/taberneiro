@@ -146,6 +146,12 @@ class Quadro(unittest.TestCase):
         quadro.run(self.api, self.cfg, self.state)
         self.assertEqual(len(self.api.posts()), 4)
 
+    def test_nome_em_texto_quando_conhecido(self):
+        t = quadro.topo(self.cfg, self.state, {"member_ids": {"1", "2"}, "member_names": {"1": "Ana_*x", "2": None}})
+        self.assertIn("Ana\\_\\*x", t)
+        self.assertNotIn("<@1>", t)
+        self.assertIn("<@2>", t)  # sem nome conhecido: cai na menção
+
     def test_saiu_do_servidor_some(self):
         t = quadro.topo(self.cfg, self.state, {"member_ids": {"1", "3"}})
         self.assertIn("<@1>", t)
@@ -438,3 +444,37 @@ class Conversao(unittest.TestCase):
         self.assertEqual(ext, "gif")
         self.assertLessEqual(len(out), 256 * 1024)
         self.assertGreater(Image.open(io.BytesIO(out)).n_frames, 3)
+
+
+class Etiquetas(unittest.TestCase):
+    def test_aplicar_atualizacoes_canal_unico(self):
+        from bot import main
+        cfg = {"videos": {"channel_id": "V"}, "reddit": {"channel_id": "R"},
+               "mensagens": {"lancamentos": {"channel_id": "L"}, "levelup": {"channel_id": "N"},
+                             "atualizacoes": {"channel_id": "U", "tags": {"lancamento": "A", "conteudo": "B", "levelup": "C"}}}}
+        main.aplicar_atualizacoes(cfg)
+        self.assertEqual([cfg["videos"]["channel_id"], cfg["reddit"]["channel_id"],
+                          cfg["mensagens"]["lancamentos"]["channel_id"], cfg["mensagens"]["levelup"]["channel_id"]], ["U"] * 4)
+        self.assertEqual([cfg["videos"]["tag"], cfg["reddit"]["tag"], cfg["mensagens"]["lancamentos"]["tag"],
+                          cfg["mensagens"]["levelup"]["tag"]], ["B", "B", "A", "C"])
+
+    def test_sem_canal_mantem_canais_e_poe_etiqueta(self):
+        from bot import main
+        cfg = {"videos": {"channel_id": "V"}, "mensagens": {"lancamentos": {"channel_id": "L"},
+               "atualizacoes": {"channel_id": "", "tags": {"conteudo": "B"}}}}
+        main.aplicar_atualizacoes(cfg)
+        self.assertEqual(cfg["videos"]["channel_id"], "V")
+        self.assertEqual(cfg["videos"]["tag"], "B")
+
+    def test_etiqueta_nas_mensagens(self):
+        from bot import lancamentos, videos
+        rel = {"id": 1, "name": "v1", "html_url": "https://x", "body": "c"}
+        b = lancamentos.montar("P", rel, "🚀 L")
+        self.assertTrue(b["content"].startswith("🚀 L"))
+        self.assertNotIn("content", lancamentos.montar("P", rel))
+        v = {"title": "T", "url": "https://y", "author": "A"}
+        self.assertTrue(videos.render_message({"tag": "📰 C"}, "fora", {"name": "N"}, v).startswith("📰 C\n"))
+        api, cfg = FakeAPI(), cfg_base()
+        cfg["mensagens"]["levelup"]["tag"] = "🎉 LEVEL UP"
+        avisos.anunciar_nivel(api, cfg, {}, "U1", 2, random.Random(1))
+        self.assertTrue(api.files[0][1]["content"].startswith("🎉 LEVEL UP\n"))

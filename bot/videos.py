@@ -113,6 +113,8 @@ def render_message(vc, kind, creator, v):
         text = DEFAULT_MESSAGES.get(kind, DEFAULT_MESSAGES["fora"]).format(**values)
     if v["url"] not in text:
         text += f"\n{v['url']}"
+    if vc.get("tag"):  # etiqueta na 1ª linha: aparece na notificação
+        text = f"{vc['tag']}\n{text}"
     return text
 
 

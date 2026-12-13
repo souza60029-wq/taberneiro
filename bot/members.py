@@ -55,6 +55,8 @@ def run(api, cfg, state, shared=None):
 
     if shared is not None:
         shared["member_ids"] = {m["user"]["id"] for m in members if m.get("user")}
+        shared["member_names"] = {m["user"]["id"]: m.get("nick") or m["user"].get("global_name") or m["user"].get("username")
+                                  for m in members if m.get("user")}
     grants = failures = 0
     for m in members:
         user = m.get("user") or {}

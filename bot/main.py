@@ -10,6 +10,21 @@ STATE_PATH = "data/state.json"
 HISTORY_PATH = "data/mod_history.json"
 
 
+def aplicar_atualizacoes(cfg):
+    """mensagens.json -> "atualizacoes": etiquetas por tipo e, se houver channel_id, um canal único
+    para lançamentos, conteúdo (vídeos e Reddit) e level up."""
+    at = cfg["mensagens"].get("atualizacoes", {})
+    tags, canal = at.get("tags", {}), at.get("channel_id")
+    alvos = {"lancamento": cfg["mensagens"]["lancamentos"], "conteudo": cfg.get("videos", {}),
+             "conteudo_reddit": cfg.get("reddit", {}), "levelup": cfg["mensagens"].get("levelup", {})}
+    for nome, alvo in alvos.items():
+        tag = tags.get(nome.split("_")[0])
+        if tag:
+            alvo["tag"] = tag
+        if canal and alvo is not None:
+            alvo["channel_id"] = canal
+
+
 def main():
     token = os.environ.get("DISCORD_TOKEN")
     if not token:
@@ -18,6 +33,8 @@ def main():
     cfg["mensagens"] = load_json("mensagens.json", {})  # textos, GIFs e canais dos avisos
     cfg["mensagens"]["lancamentos"] = load_json("lancamentos.json", {})
     cfg["mensagens"]["teclado"] = load_json("teclado.json", {})
+    cfg["mensagens"]["atualizacoes"] = load_json("atualizacoes.json", {})
+    aplicar_atualizacoes(cfg)
     shared = {}  # dados passados entre módulos na mesma execução (não são salvos)
     state = load_json(STATE_PATH, {})
     history = History(load_json(HISTORY_PATH, {}))

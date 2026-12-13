@@ -2,9 +2,18 @@
 e só as edita quando o conteúdo muda. Nenhuma mensagem nova é criada a cada execução."""
 import hashlib
 import math
+import re
 
 from .discord_api import DiscordError
 from .util import vlog
+
+def _nome(uid, nomes):
+    """Nome em texto: a menção mostra 'usuário desconhecido' quando o app não conhece a pessoa."""
+    n = (nomes or {}).get(uid)
+    if not n:
+        return f"<@{uid}>"
+    return re.sub(r"([\\*_~`|>#@:\[\]()])", r"\\\1", n)[:40]
+
 
 MEDALHAS = ["🥇", "🥈", "🥉"]
 
@@ -42,6 +51,7 @@ def escada(cfg):
 def topo(cfg, state, shared=None):
     n = cfg["mensagens"]["quadro"].get("top", 10)
     lc = cfg["levels"]
+    nomes = (shared or {}).get("member_names")
     presentes = (shared or {}).get("member_ids")  # quem saiu do servidor some do quadro
     linhas_xp = [(u.get("xp", 0), uid, u) for uid, u in state.get("levels", {}).get("users", {}).items()
                  if u.get("xp", 0) > 0 and (presentes is None or uid in presentes)]
@@ -53,7 +63,7 @@ def topo(cfg, state, shared=None):
         marca = MEDALHAS[pos] if pos < 3 else f"`{pos + 1:>2}`"
         lvl = u.get("role_level", 0)
         nome = lc["names"][lvl - 1] if 0 < lvl <= len(lc["names"]) else "—"
-        linhas.append(f"{marca} <@{uid}> — **{nome}** · {_fmt(xp)} XP")
+        linhas.append(f"{marca} {_nome(uid, nomes)} — **{nome}** · {_fmt(xp)} XP")
     return "\n".join(linhas)
 
 

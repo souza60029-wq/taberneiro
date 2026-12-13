@@ -89,3 +89,7 @@ Crie um canal só de leitura, copie o ID e cole em `quadro.channel_id` no `mensa
 Fórum (`teclado.json` → `forum_id`): cada tópico é um teclado. O dono do servidor (ou quem estiver em `admin_user_ids`) responde a uma mensagem que tenha GIF ou imagem com `!moji nome teclado`. O bot reduz a mídia para 64 px, guarda em `emojis/<teclado>/<nome>.gif` e, na execução seguinte, posta o link no tópico do teclado (cria o tópico se não existir). Para usar: segure a mensagem do link, copie o texto e cole no chat. Para remover: apague o arquivo da pasta e o bot apaga a mensagem.
 
 Requisitos: **Message Content Intent** ligado no Portal de Desenvolvedores; o workflow precisa de `git add -A data emojis`; o TXB precisa de Ver canal, Enviar mensagens, Enviar mensagens em tópicos e Criar tópicos públicos no fórum. Pillow e ffmpeg são instalados sozinhos, só quando um comando precisar.
+
+## Canal único de atualizações (opcional)
+
+`atualizacoes.json`: `tags` são etiquetas na 1ª linha das mensagens (aparecem na notificação): 🚀 LANÇAMENTO, 📰 CONTEÚDO (vídeos e Reddit) e 🎉 LEVEL UP. Se `channel_id` estiver preenchido, lançamentos, vídeos, Reddit e level up vão todos para esse canal; vazio, cada um segue no seu canal.

@@ -97,6 +97,8 @@ def run(api, cfg, state, now=None):
                 text = template.format(sub=sub, titulo=e["title"], autor=e["author"], url=e["url"])
             except (KeyError, IndexError, ValueError):
                 text = DEFAULT_MESSAGE.format(sub=sub, titulo=e["title"], autor=e["author"], url=e["url"])
+            if rc.get("tag"):
+                text = f"{rc['tag']}\n{text}"
             try:
                 api.post(f"/channels/{rc['channel_id']}/messages",
                          {"content": text, "allowed_mentions": {"parse": []}})
