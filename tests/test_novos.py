@@ -268,6 +268,8 @@ class FakeG(FakeAPI):
 
     def get(self, path, params=None):
         parts = path.strip("/").split("/")
+        if parts == ["applications", "@me"]:
+            return {"flags": getattr(self, "app_flags", 1 << 19)}
         if parts == ["guilds", "G"]:
             return self.guild
         if parts == ["guilds", "G", "channels"]:
@@ -404,6 +406,16 @@ class Teclado(unittest.TestCase):
 
     def test_desligado(self):
         self.assertIsNotNone(self.t.enabled({"mensagens": {"teclado": {}}}))
+
+    def test_avisa_intent_desligado_e_autor_nao_autorizado(self):
+        self.api.app_flags = 0
+        self.go()
+        self.comando("!moji x geral", autor="INTRUSO")
+        with mock.patch.object(self.t, "log") as lg:
+            self.go()
+        textos = " ".join(str(c) for c in lg.call_args_list)
+        self.assertIn("Message Content Intent", textos)
+        self.assertIn("não é o dono", textos)
 
 
 class Conversao(unittest.TestCase):

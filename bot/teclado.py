@@ -180,7 +180,9 @@ def _responder(api, msg, texto):
         api.post(f"/channels/{msg['channel_id']}/messages",
                  {"content": texto, "message_reference": {"message_id": msg["id"]},
                   "allowed_mentions": {"parse": [], "replied_user": False}})
-    except (DiscordError, KeyError):
+    except DiscordError as e:
+        log(f"[teclado] não consegui responder no canal (HTTP {e.status}): confira Enviar mensagens e Ler histórico do TXB nesse canal")
+    except KeyError:
         pass
 
 
@@ -198,6 +200,13 @@ def processar_comandos(api, cfg, state, pasta, baixar_fn, converter_fn):
     cursores = st.setdefault("cursores", {})
     comando = tc.get("comando", "!moji").lower()
     donos = None
+    try:  # sem o "Message Content Intent" o Discord entrega as mensagens com o texto vazio
+        flags = api.get("/applications/@me").get("flags", 0)
+        if not flags & ((1 << 18) | (1 << 19)):
+            log("[teclado] AVISO: o Message Content Intent está desligado no Portal de Desenvolvedores; "
+                "o bot não consegue ler o comando !moji")
+    except DiscordError:
+        pass
     for ch in _canais(api, cfg):
         cur = cursores.get(ch)
         try:
@@ -218,9 +227,13 @@ def processar_comandos(api, cfg, state, pasta, baixar_fn, converter_fn):
                 g = api.get(f"/guilds/{cfg['guild_id']}")
                 donos = {str(g.get("owner_id"))} | {str(x) for x in tc.get("admin_user_ids", [])}
             if m["author"]["id"] not in donos:
+                log("[teclado] comando ignorado: quem mandou não é o dono do servidor nem está em admin_user_ids")
                 continue
             m.setdefault("channel_id", ch)
-            _um_comando(api, cfg, pasta, m, partes[1:], baixar_fn, converter_fn)
+            try:
+                _um_comando(api, cfg, pasta, m, partes[1:], baixar_fn, converter_fn)
+            except Exception as e:  # um comando com problema não derruba o resto
+                log(f"[teclado] erro ao executar um comando: {type(e).__name__}")
 
 
 def _um_comando(api, cfg, pasta, m, args, baixar_fn, converter_fn):
