@@ -1,7 +1,7 @@
 import os
 import sys
 
-from . import lancamentos, levels, members, modlog, quadro, reddit, teclado, videos
+from . import forcados, lancamentos, levels, marcos, members, modlog, quadro, reddit, teclado, videos
 from .discord_api import DiscordAPI
 from .history import History
 from .util import load_json, log, save_json, scrub
@@ -38,6 +38,8 @@ def main():
     cfg["mensagens"] = load_json("mensagens.json", {})  # textos, GIFs e canais dos avisos
     cfg["mensagens"]["lancamentos"] = load_json("lancamentos.json", {})
     cfg["mensagens"]["teclado"] = load_json("teclado.json", {})
+    cfg["mensagens"]["marcos"] = load_json("marcos.json", {})
+    cfg["mensagens"]["forcados"] = load_json("forcados.json", {})
     cfg["mensagens"]["atualizacoes"] = load_json("atualizacoes.json", {})
     aplicar_atualizacoes(cfg)
     shared = {}  # dados passados entre módulos na mesma execução (não são salvos)
@@ -49,6 +51,8 @@ def main():
         ("membros", members.enabled, lambda: members.run(api, cfg, state, shared)),
         ("mod", modlog.enabled, lambda: modlog.run(api, cfg, state, history)),
         ("niveis", levels.enabled, lambda: levels.run(api, cfg, state, history)),
+        ("forcados", forcados.enabled, lambda: forcados.run(api, cfg, state)),
+        ("marcos", marcos.enabled, lambda: marcos.run(api, cfg, state)),
         ("videos", videos.enabled, lambda: videos.run(api, cfg, state)),
         ("reddit", reddit.enabled, lambda: reddit.run(api, cfg, state)),
         ("lancamentos", lancamentos.enabled, lambda: lancamentos.run(api, cfg, state)),

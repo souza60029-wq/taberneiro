@@ -541,3 +541,138 @@ class AvisoComFila(unittest.TestCase):
         api.post = boom
         self.assertFalse(avisos.anunciar_nivel(api, cfg, state, "U", 2, random.Random(1)))
         self.assertEqual(len(state["avisos"]["pendentes"]), 1)
+
+
+def cfg_marcos():
+    c = cfg_base()
+    c["mensagens"]["marcos"] = json.load(open(os.path.join(ROOT, "marcos.json"), encoding="utf-8"))
+    c["mensagens"]["marcos"]["channel_id"] = "AV"
+    c["mensagens"]["forcados"] = {}
+    return c
+
+
+class Marcos(unittest.TestCase):
+    def setUp(self):
+        from bot import marcos
+        self.m = marcos
+        self.api = FakeG()
+        self.cfg = cfg_marcos()
+        self.state = {}
+
+    def run_(self, n):
+        self.api.guild = {"owner_id": "O", "approximate_member_count": n}
+        self.m.run(self.api, self.cfg, self.state, random.Random(7))
+
+    def test_lista_de_metas(self):
+        ms = self.m.lista_marcos()
+        self.assertEqual(ms[:11], [50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600])
+        self.assertEqual(ms[11], 700)
+
+    def test_marcos_json_valido(self):
+        mc = self.cfg["mensagens"]["marcos"]
+        for chave in ("partes", "especial"):
+            ids = {o["id"] for p in mc[chave] for o in p}
+            for p in mc[chave]:
+                for o in p:
+                    for ref in o.get("combina", {}):
+                        self.assertIn(ref, ids)
+        for g in mc["gifs"]:
+            self.assertTrue(os.path.exists(os.path.join(ROOT, g)))
+        self.assertIn("SIXXXX SEVENNNN MEMBROSSSSSS", mc["especial"][0][0]["texto"])
+
+    def test_primeira_vez_nao_anuncia_o_que_ja_passou(self):
+        self.run_(52)
+        self.assertEqual(self.api.files + self.api.posts(), [])
+        self.assertEqual(self.state["marcos"]["ultimo"], 50)
+
+    def test_nova_meta_anuncia_uma_vez_sem_marcar_ninguem(self):
+        self.run_(52)
+        self.run_(99)
+        self.assertEqual(len(self.api.files), 0)
+        self.run_(101)
+        self.assertEqual(len(self.api.files), 1)
+        path, body, nome, tam = self.api.files[0]
+        self.assertEqual(path, "/channels/AV/messages")
+        self.assertIn("100", body["content"])
+        self.assertEqual(body["allowed_mentions"], {"parse": []})
+        self.assertIn("@", "@") and self.assertNotIn("@everyone", body["content"])
+        self.assertGreater(tam, 100000)  # GIF grande
+        self.run_(120)
+        self.assertEqual(len(self.api.files), 1)
+
+    def test_depois_de_500_de_100_em_100(self):
+        self.state["marcos"] = {"ultimo": 500, "especial_feito": True}
+        self.run_(560)
+        self.assertEqual(len(self.api.files), 0)
+        self.run_(601)
+        self.assertEqual(len(self.api.files), 1)
+        self.assertIn("600", self.api.files[0][1]["content"])
+
+    def test_especial_67(self):
+        self.run_(60)
+        self.run_(66)
+        self.assertEqual(len(self.api.files), 0)
+        self.run_(67)
+        self.assertEqual(len(self.api.files), 1)
+        self.assertIn("SIXXXX SEVENNNN MEMBROSSSSSS", self.api.files[0][1]["content"])
+        self.run_(68)
+        self.assertEqual(len(self.api.files), 1)
+
+    def test_especial_nao_sai_atrasado(self):
+        self.run_(60)
+        self.run_(90)
+        self.assertEqual(len(self.api.files), 0)  # o 67 não sai atrasado
+        self.assertTrue(self.state["marcos"]["especial_feito"])
+
+    def test_falha_tenta_de_novo(self):
+        self.run_(50)
+        self.api.fail_posts = self.api.fail_files = True
+        self.run_(100)
+        self.assertEqual(self.state["marcos"]["ultimo"], 50)
+        self.api.fail_posts = self.api.fail_files = False
+        self.run_(100)
+        self.assertEqual(len(self.api.files), 1)
+        self.assertEqual(self.state["marcos"]["ultimo"], 100)
+
+    def test_sem_gif_cai_para_texto(self):
+        self.api.fail_files = True
+        self.run_(50)
+        self.run_(100)
+        self.assertEqual(self.api.files, [])
+        self.assertEqual(len(self.api.posts()), 1)
+
+
+class Forcados(unittest.TestCase):
+    def setUp(self):
+        from bot import forcados
+        self.f = forcados
+        self.api = FakeG()
+        self.cfg = cfg_marcos()
+        self.cfg["levels"]["thresholds"] = [0, 100, 300]
+        self.cfg["mensagens"]["levelup"]["channel_id"] = "AV"
+        self.cfg["mensagens"]["forcados"] = {"niveis": [{"id": "n1", "uid": "P"}], "marcos": [{"id": "m50", "valor": 50}]}
+        self.state = {"levels": {"users": {"P": {"xp": 120, "role_level": 2}}}}
+
+    def test_executa_uma_vez(self):
+        self.assertIsNone(self.f.enabled(self.cfg))
+        self.f.run(self.api, self.cfg, self.state)
+        self.assertEqual(len(self.api.files), 2)
+        textos = [f[1]["content"] for f in self.api.files]
+        self.assertTrue(any("<@P>" in t for t in textos))
+        self.assertTrue(any("50" in t for t in textos))
+        self.assertEqual(self.state["marcos"]["ultimo"], 50)
+        self.f.run(self.api, self.cfg, self.state)
+        self.assertEqual(len(self.api.files), 2)
+
+    def test_arquivo_vazio_desliga_e_nada_repete(self):
+        self.f.run(self.api, self.cfg, self.state)
+        self.cfg["mensagens"]["forcados"] = {"niveis": [], "marcos": []}
+        self.assertIsNotNone(self.f.enabled(self.cfg))
+
+    def test_nivel_pelo_cargo_quando_sem_estado(self):
+        self.state = {}
+        self.api.members["P"] = {"roles": ["r3"]}
+        self.cfg["mensagens"]["forcados"]["marcos"] = []
+        self.f.run(self.api, self.cfg, self.state)
+        self.assertEqual(len(self.api.files), 1)
+        self.assertIn("**3**", self.api.files[0][1]["content"])

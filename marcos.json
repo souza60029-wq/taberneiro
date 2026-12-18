@@ -1,0 +1,76 @@
+{
+  "channel_id": "1580204823347994714",
+  "tag": "🎊 **MARCO DA TABERNA**",
+  "gifs": [
+    "assets/marco_hamster.gif"
+  ],
+  "partes": [
+    [
+      {
+        "id": "brinde",
+        "texto": "🍻 **{marco} hóspedes!** A Taberna Xclipse chegou a {marco} membros!"
+      },
+      {
+        "id": "sino",
+        "texto": "🛎️ **Ding, ding!** São {marco} hóspedes na pousada!"
+      },
+      {
+        "id": "festa",
+        "texto": "🎉 **A casa está em festa!** Já somos {marco} membros na Taberna!"
+      }
+    ],
+    [
+      {
+        "id": "obrigado",
+        "texto": "Obrigado a cada hóspede que escolheu ficar. Esta casa é de vocês! 🏮",
+        "combina": {
+          "brinde": 3
+        }
+      },
+      {
+        "id": "quartos",
+        "texto": "Os quartos estão cheios, a lareira acesa e a próxima rodada é por conta da casa. 🔥",
+        "combina": {
+          "sino": 3
+        }
+      },
+      {
+        "id": "cheio",
+        "texto": "O salão está lotado e a música não para. Bem-vindos, e brindem! 🎻",
+        "combina": {
+          "festa": 3
+        }
+      },
+      {
+        "id": "cresce",
+        "texto": "E o melhor: a pousada só está começando a crescer. 🌱"
+      }
+    ]
+  ],
+  "especial": [
+    [
+      {
+        "id": "sixseven",
+        "texto": "# SIXXXX SEVENNNN MEMBROSSSSSS 🔥🔥🔥"
+      }
+    ],
+    [
+      {
+        "id": "e1",
+        "texto": "A Taberna chegou a **{marco}** e o salão inteiro enlouqueceu! 🍻"
+      },
+      {
+        "id": "e2",
+        "texto": "{marco}! Não, não explicamos. Só comemoramos. 🎉"
+      },
+      {
+        "id": "e3",
+        "texto": "Sim, é aquele número. A pousada reconhece e aprova. 🛎️"
+      },
+      {
+        "id": "e4",
+        "texto": "Todo mundo no salão gritando ao mesmo tempo. Ninguém entendeu, todo mundo adorou. 🎺"
+      }
+    ]
+  ]
+}
