@@ -132,16 +132,31 @@ def converter_imagem(dados, tamanho=64, limite=LIMITE_ARQUIVO):
         buf = io.BytesIO()
         frames[0][0].save(buf, "PNG", optimize=True)
         return buf.getvalue(), "png"
+    tem_alpha = any(f.getchannel("A").getextrema()[0] < 255 for f, _ in frames)
     passo = max(1, n // 100)
     while True:
         sel = frames[::passo]
-        pal = [f.convert("P", palette=Image.ADAPTIVE, colors=128) for f, _ in sel]
+        pal = [_paleta(f, tem_alpha, Image) for f, _ in sel]
         buf = io.BytesIO()
-        pal[0].save(buf, "GIF", save_all=True, append_images=pal[1:], loop=0, optimize=True,
-                    duration=[min(d * passo, 1000) for _, d in sel])
+        extra = {"disposal": 2} if tem_alpha else {}
+        pal[0].save(buf, "GIF", save_all=True, append_images=pal[1:], loop=0, optimize=not tem_alpha,
+                    duration=[min(d * passo, 1000) for _, d in sel], **extra)
         if buf.tell() <= limite or len(sel) <= 4:
             return buf.getvalue(), "gif"
         passo += 1
+
+
+def _paleta(f, tem_alpha, Image):
+    """Reduz um quadro a 256 cores. Com transparência, o último índice da paleta vira 'transparente'."""
+    rgb = f.convert("RGB")
+    if not tem_alpha:
+        return rgb.quantize(colors=128, method=Image.Quantize.MEDIANCUT)
+    p = rgb.quantize(colors=255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    pal = (p.getpalette() or [])[:765]
+    p.putpalette(pal + [0] * (768 - len(pal)))
+    p.paste(255, mask=f.getchannel("A").point(lambda a: 255 if a < 128 else 0))
+    p.info["transparency"] = 255
+    return p
 
 
 def converter_video(dados, tamanho=64, limite=LIMITE_ARQUIVO):
@@ -228,6 +243,7 @@ def processar_comandos(api, cfg, state, pasta, baixar_fn, converter_fn):
             partes = (m.get("content") or "").split()
             if not partes or partes[0].lower() != comando or (m.get("author") or {}).get("bot"):
                 continue
+            log("[teclado] comando !moji recebido")
             if donos is None:
                 g = api.get(f"/guilds/{cfg['guild_id']}")
                 donos = {str(g.get("owner_id"))} | {str(x) for x in tc.get("admin_user_ids", [])}

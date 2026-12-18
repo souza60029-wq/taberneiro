@@ -676,3 +676,41 @@ class Forcados(unittest.TestCase):
         self.f.run(self.api, self.cfg, self.state)
         self.assertEqual(len(self.api.files), 1)
         self.assertIn("**3**", self.api.files[0][1]["content"])
+
+
+class CoresDoGif(unittest.TestCase):
+    def _gif(self, alpha):
+        from PIL import Image
+        import io
+        fr = []
+        for i in range(8):
+            im = Image.new("RGBA", (200, 200), (0, 0, 0, 0) if alpha else (10, 120, 200, 255))
+            for x in range(20 + i * 10, 100 + i * 10):
+                for y in range(60, 140):
+                    im.putpixel((x, y), (255, 30 * i, 80, 255))
+            fr.append(im if alpha else im.convert("RGB"))
+        b = io.BytesIO()
+        fr[0].save(b, "GIF", save_all=True, append_images=fr[1:], loop=0, duration=80, disposal=2)
+        return b.getvalue()
+
+    def test_cores_certas_tamanho_grande(self):
+        from PIL import Image
+        import io
+        from bot import teclado
+        out, ext = teclado.converter_imagem(self._gif(False), 200, limite=10**7)
+        g = Image.open(io.BytesIO(out))
+        g.seek(3)
+        r, gr, b = g.convert("RGB").getpixel((100, 100))
+        self.assertTrue(abs(r - 255) < 12 and abs(gr - 90) < 12 and abs(b - 80) < 12, (r, gr, b))
+        self.assertTrue(abs(g.convert("RGB").getpixel((2, 2))[2] - 200) < 12)
+
+    def test_transparencia_mantida(self):
+        from PIL import Image
+        import io
+        from bot import teclado
+        out, ext = teclado.converter_imagem(self._gif(True), 100, limite=10**7)
+        g = Image.open(io.BytesIO(out))
+        g.seek(2)
+        f = g.convert("RGBA")
+        self.assertEqual(f.getpixel((0, 0))[3], 0)
+        self.assertEqual(f.getpixel((50, 50))[3], 255)

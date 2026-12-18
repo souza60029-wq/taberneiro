@@ -3,5 +3,7 @@
   "comando": "!moji",
   "tamanho": 64,
   "canais": [],
-  "admin_user_ids": []
+  "admin_user_ids": [
+    "1505337693826191400"
+  ]
 }
