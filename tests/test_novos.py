@@ -490,3 +490,22 @@ class Etiquetas(unittest.TestCase):
         cfg["mensagens"]["levelup"]["tag"] = "🎉 LEVEL UP"
         avisos.anunciar_nivel(api, cfg, {}, "U1", 2, random.Random(1))
         self.assertTrue(api.files[0][1]["content"].startswith("🎉 LEVEL UP\n"))
+
+
+class CanaisEPings(unittest.TestCase):
+    def test_canal_por_tipo_e_ping(self):
+        from bot import main, lancamentos, videos
+        cfg = {"videos": {"channel_id": "V"}, "reddit": {"channel_id": "R"},
+               "mensagens": {"lancamentos": {"channel_id": "L"}, "levelup": {"channel_id": "N"},
+                             "atualizacoes": {"channel_id": "U", "canais": {"levelup": "AV"},
+                                              "pings": {"lancamento": "ROLE", "conteudo": ""}, "tags": {}}}}
+        main.aplicar_atualizacoes(cfg)
+        self.assertEqual(cfg["mensagens"]["levelup"]["channel_id"], "AV")
+        self.assertEqual(cfg["mensagens"]["lancamentos"]["channel_id"], "U")
+        self.assertEqual(cfg["mensagens"]["lancamentos"]["ping"], "ROLE")
+        self.assertNotIn("ping", cfg["videos"])
+        b = lancamentos.montar("P", {"id": 1, "name": "v1", "html_url": "https://x"}, "🚀", "ROLE")
+        self.assertTrue(b["content"].startswith("<@&ROLE>"))
+        self.assertEqual(b["allowed_mentions"], {"roles": ["ROLE"]})
+        v = {"title": "T", "url": "https://y", "author": "A"}
+        self.assertTrue(videos.render_message({"ping": "R2", "tag": "📰"}, "fora", {"name": "N"}, v).startswith("<@&R2> 📰\n"))

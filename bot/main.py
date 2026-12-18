@@ -15,14 +15,19 @@ def aplicar_atualizacoes(cfg):
     para lançamentos, conteúdo (vídeos e Reddit) e level up."""
     at = cfg["mensagens"].get("atualizacoes", {})
     tags, canal = at.get("tags", {}), at.get("channel_id")
+    canais, pings = at.get("canais", {}), at.get("pings", {})
     alvos = {"lancamento": cfg["mensagens"]["lancamentos"], "conteudo": cfg.get("videos", {}),
              "conteudo_reddit": cfg.get("reddit", {}), "levelup": cfg["mensagens"].get("levelup", {})}
     for nome, alvo in alvos.items():
-        tag = tags.get(nome.split("_")[0])
-        if tag:
-            alvo["tag"] = tag
-        if canal and alvo is not None:
+        tipo = nome.split("_")[0]
+        if tags.get(tipo):
+            alvo["tag"] = tags[tipo]
+        if canal:
             alvo["channel_id"] = canal
+        if canais.get(tipo):  # canal próprio para esse tipo (vale mais que o canal único)
+            alvo["channel_id"] = canais[tipo]
+        if pings.get(tipo):  # cargo que recebe notificação
+            alvo["ping"] = pings[tipo]
 
 
 def main():

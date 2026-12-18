@@ -82,7 +82,12 @@ def _pillow():
         return Image
     except ImportError:
         log("[teclado] instalando Pillow (só na primeira vez)")
-        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--target", LIB_DIR, "pillow"], check=True)
+        try:
+            subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--target", LIB_DIR, "pillow"],
+                           check=True, capture_output=True)
+        except subprocess.CalledProcessError:
+            subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--break-system-packages",
+                            "--target", LIB_DIR, "pillow"], check=True)
         sys.path.insert(0, LIB_DIR)
         from PIL import Image
         return Image

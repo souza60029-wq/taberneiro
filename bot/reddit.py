@@ -97,11 +97,13 @@ def run(api, cfg, state, now=None):
                 text = template.format(sub=sub, titulo=e["title"], autor=e["author"], url=e["url"])
             except (KeyError, IndexError, ValueError):
                 text = DEFAULT_MESSAGE.format(sub=sub, titulo=e["title"], autor=e["author"], url=e["url"])
-            if rc.get("tag"):
-                text = f"{rc['tag']}\n{text}"
+            cab = " ".join(x for x in (f"<@&{rc['ping']}>" if rc.get("ping") else "", rc.get("tag", "")) if x)
+            if cab:
+                text = f"{cab}\n{text}"
             try:
                 api.post(f"/channels/{rc['channel_id']}/messages",
-                         {"content": text, "allowed_mentions": {"parse": []}})
+                         {"content": text,
+                          "allowed_mentions": {"roles": [rc["ping"]]} if rc.get("ping") else {"parse": []}})
             except DiscordError as err:
                 log(f"[reddit] não consegui postar ({err.status}), tento na próxima")
                 break

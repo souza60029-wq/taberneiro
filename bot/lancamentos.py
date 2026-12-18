@@ -53,7 +53,7 @@ def limpar(texto, limite=DESC_MAX):
     return corte.rstrip() + "\n…"
 
 
-def montar(nome, rel, etiqueta=None):
+def montar(nome, rel, etiqueta=None, ping=None):
     tag = rel.get("name") or rel.get("tag_name") or "nova versão"
     aviso = "🧪 Pré-lançamento\n\n" if rel.get("prerelease") else ""
     corpo = limpar(rel.get("body")) or "Sem changelog nesta versão."
@@ -65,8 +65,11 @@ def montar(nome, rel, etiqueta=None):
     if rel.get("html_url"):  # só leva à página da versão, no GitHub do desenvolvedor
         botoes.append({"type": 2, "style": 5, "label": "Ver no GitHub do desenvolvedor", "url": rel["html_url"]})
     body = {"embeds": [embed], "allowed_mentions": {"parse": []}}
-    if etiqueta:  # etiqueta no texto da mensagem: aparece na notificação
-        body["content"] = f"{etiqueta} · {nome}: {rel.get('name') or rel.get('tag_name') or 'nova versão'}"[:300]
+    if etiqueta or ping:  # etiqueta no texto da mensagem: aparece na notificação
+        cab = f"<@&{ping}> " if ping else ""
+        body["content"] = f"{cab}{etiqueta or ''} · {nome}: {rel.get('name') or rel.get('tag_name') or 'nova versão'}"[:300]
+    if ping:
+        body["allowed_mentions"] = {"roles": [ping]}
     if botoes:
         body["components"] = [{"type": 1, "components": botoes}]
     return body
@@ -98,7 +101,7 @@ def run(api, cfg, state, fetch=http_json):
                 vistos.append(r["id"])  # excedente: marca como visto sem postar
         for r in novos:
             try:
-                api.post(f"/channels/{canal}/messages", montar(nome, r, lc.get("tag")))
+                api.post(f"/channels/{canal}/messages", montar(nome, r, lc.get("tag"), lc.get("ping")))
             except DiscordError as e:
                 log(f"[lancamentos] não consegui postar (HTTP {e.status}); tento na próxima")
                 break

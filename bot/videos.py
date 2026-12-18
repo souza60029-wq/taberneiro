@@ -113,22 +113,27 @@ def render_message(vc, kind, creator, v):
         text = DEFAULT_MESSAGES.get(kind, DEFAULT_MESSAGES["fora"]).format(**values)
     if v["url"] not in text:
         text += f"\n{v['url']}"
-    if vc.get("tag"):  # etiqueta na 1ª linha: aparece na notificação
-        text = f"{vc['tag']}\n{text}"
+    cab = " ".join(x for x in (f"<@&{vc['ping']}>" if vc.get("ping") else "", vc.get("tag", "")) if x)
+    if cab:  # etiqueta (e cargo a notificar) na 1ª linha: aparece na notificação
+        text = f"{cab}\n{text}"
     return text
+
+
+def _mencoes(vc):
+    return {"roles": [vc["ping"]]} if vc.get("ping") else {"parse": []}
 
 
 def _post(api, vc, channel_type, text, v, kind):
     if channel_type in (15, 16):  # fórum ou mídia: cada vídeo vira um post
         body = {"name": (v["title"] or "Novo vídeo")[:100],
-                "message": {"content": text, "allowed_mentions": {"parse": []}}}
+                "message": {"content": text, "allowed_mentions": _mencoes(vc)}}
         tag = vc.get("forum_tags", {}).get(kind)
         if tag:
             body["applied_tags"] = [tag]
         api.post(f"/channels/{vc['channel_id']}/threads", body)
     else:
         api.post(f"/channels/{vc['channel_id']}/messages",
-                 {"content": text, "allowed_mentions": {"parse": []}})
+                 {"content": text, "allowed_mentions": _mencoes(vc)})
 
 
 def run(api, cfg, state, now=None):
