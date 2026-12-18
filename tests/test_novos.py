@@ -509,3 +509,35 @@ class CanaisEPings(unittest.TestCase):
         self.assertEqual(b["allowed_mentions"], {"roles": ["ROLE"]})
         v = {"title": "T", "url": "https://y", "author": "A"}
         self.assertTrue(videos.render_message({"ping": "R2", "tag": "📰"}, "fora", {"name": "N"}, v).startswith("<@&R2> 📰\n"))
+
+
+class AvisoComFila(unittest.TestCase):
+    def test_falha_vira_pendente_e_reenvia(self):
+        from bot.history import History
+        api, cfg, state = FakeAPI(), cfg_base(), {}
+        api.messages["chat"] = [msg("A", BASE - 1000)]
+        levels.run(api, cfg, state, History({}), rng=NoRandom())
+        api.members = {"A": {"roles": []}}
+        api.messages["chat"] += [msg("A", BASE, 1), msg("A", BASE + 70, 2)]
+        api.fail_posts = True
+        api.fail_files = True
+        levels.run(api, cfg, state, History({}), rng=NoRandom())
+        self.assertIn("r2", api.members["A"]["roles"])            # o cargo foi dado
+        self.assertEqual(len(state["avisos"]["pendentes"]), 1)   # mas o aviso ficou na fila
+        api.fail_posts = False
+        api.fail_files = False
+        levels.run(api, cfg, state, History({}), rng=NoRandom())
+        self.assertEqual(len(api.files), 1)
+        self.assertIn("<@A>", api.files[0][1]["content"])
+        self.assertEqual(state["avisos"]["pendentes"], [])
+        levels.run(api, cfg, state, History({}), rng=NoRandom())
+        self.assertEqual(len(api.files), 1)                       # não repete
+
+    def test_erro_inesperado_nao_derruba(self):
+        api, cfg, state = FakeAPI(), cfg_base(), {}
+        def boom(*a, **k):
+            raise OSError("x")
+        api.post_file = boom
+        api.post = boom
+        self.assertFalse(avisos.anunciar_nivel(api, cfg, state, "U", 2, random.Random(1)))
+        self.assertEqual(len(state["avisos"]["pendentes"]), 1)

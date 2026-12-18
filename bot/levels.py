@@ -78,6 +78,8 @@ def run(api, cfg, state, history, rng=random):
     users = st.setdefault("users", {})
     cursors = st.setdefault("cursors", {})
 
+    if avisos.enabled(cfg):
+        avisos.reenviar(api, cfg, state)  # avisos que falharam antes
     batch = []
     for ch in lc["xp_channel_ids"]:
         cur = cursors.get(ch)

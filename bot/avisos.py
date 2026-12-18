@@ -10,6 +10,7 @@ A opção sorteada na vez anterior, em cada parte, não repete na vez seguinte.
 import os
 import random
 import re
+import time
 
 from .discord_api import DiscordError
 from .util import log
@@ -77,7 +78,46 @@ def enabled(cfg):
     return bool(lv.get("channel_id") and lv.get("partes"))
 
 
+PENDENTE_MAX_S = 48 * 3600
+
+
+def enfileirar(state, uid, nivel):
+    fila = state.setdefault("avisos", {}).setdefault("pendentes", [])
+    fila.append({"uid": uid, "nivel": nivel, "t": int(time.time())})
+
+
+def reenviar(api, cfg, state, rng=random):
+    """Tenta de novo os avisos de nível que falharam (por exemplo, falta de permissão no canal)."""
+    st = state.get("avisos", {})
+    fila = st.get("pendentes", [])
+    if not fila:
+        return
+    resto = []
+    for p in fila:
+        if time.time() - p["t"] > PENDENTE_MAX_S:
+            continue  # velho demais: desiste
+        if not _enviar(api, cfg, state, p["uid"], p["nivel"], rng):
+            resto.append(p)
+    st["pendentes"] = resto
+
+
 def anunciar_nivel(api, cfg, state, uid, nivel, rng=random):
+    """Envia o aviso; se falhar, guarda na fila para tentar de novo nas próximas execuções."""
+    if _enviar(api, cfg, state, uid, nivel, rng):
+        return True
+    enfileirar(state, uid, nivel)
+    return False
+
+
+def _enviar(api, cfg, state, uid, nivel, rng=random):
+    try:
+        return _enviar_1(api, cfg, state, uid, nivel, rng)
+    except Exception as e:  # rede, arquivo, formato: nunca deixa o aviso se perder nem derruba o módulo
+        log(f"[niveis] erro ao montar/enviar um aviso de nível: {type(e).__name__}")
+        return False
+
+
+def _enviar_1(api, cfg, state, uid, nivel, rng=random):
     lv = cfg["mensagens"]["levelup"]
     lc = cfg["levels"]
     st = state.setdefault("avisos", {})
