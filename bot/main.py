@@ -39,6 +39,7 @@ def main():
     cfg["mensagens"]["lancamentos"] = load_json("lancamentos.json", {})
     cfg["mensagens"]["teclado"] = load_json("teclado.json", {})
     cfg["mensagens"]["marcos"] = load_json("marcos.json", {})
+    cfg["mensagens"]["chat"] = load_json("chat.json", {})
     cfg["mensagens"]["forcados"] = load_json("forcados.json", {})
     cfg["mensagens"]["atualizacoes"] = load_json("atualizacoes.json", {})
     aplicar_atualizacoes(cfg)

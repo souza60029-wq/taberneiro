@@ -1,0 +1,47 @@
+{
+  "channel_id": "1580204216582930474",
+  "video_taberna": [
+    {
+      "texto": "🎻 Viram o vídeo novo de {mencao}? Saiu quentinho na Taberna! {url}"
+    },
+    {
+      "texto": "📜 O menestrel {mencao} soltou vídeo novo. Bora assistir? {url}"
+    },
+    {
+      "texto": "🍻 Vídeo novo de {mencao} no salão. Já viram? {url}"
+    }
+  ],
+  "video_fora": [
+    {
+      "texto": "🧭 {mencao} trouxe vídeo novo lá de fora pra Taberna. Já viram? {url}"
+    },
+    {
+      "texto": "📯 Chegou um bardo visitante: vídeo novo de {mencao}! {url}"
+    },
+    {
+      "texto": "🍺 Vídeo novo de {mencao} circulando por aí. Já viram? {url}"
+    }
+  ],
+  "reddit": [
+    {
+      "texto": "👀 Gente, viram essa postagem sobre Xclipse? {url}"
+    },
+    {
+      "texto": "📯 Saiu post novo sobre Xclipse no Reddit. Já viram? {url}"
+    },
+    {
+      "texto": "🔥 Falaram de Xclipse lá no Reddit, deem uma olhada: {url}"
+    }
+  ],
+  "lancamento": [
+    {
+      "texto": "🛠️ O **{nome}** atualizou ({versao})! Vocês já viram? {link}"
+    },
+    {
+      "texto": "📦 Chegou versão nova do **{nome}**, {versao}. Já viram? {link}"
+    },
+    {
+      "texto": "🍻 O **{nome}** atualizou na Taberna! Já deram uma olhada? {link}"
+    }
+  ]
+}

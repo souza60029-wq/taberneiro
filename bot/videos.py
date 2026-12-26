@@ -4,6 +4,7 @@ import re
 import urllib.request
 import xml.etree.ElementTree as ET
 
+from . import chat
 from .discord_api import DiscordError
 from .util import log, vlog
 
@@ -182,5 +183,9 @@ def run(api, cfg, state, now=None):
             seen.append(v["id"])
             count += 1
             posted += 1
+            uid = creator.get("discord_id")
+            chat.avisar(api, cfg, state, f"video_{kind}",
+                        {"mencao": f"<@{uid}>" if uid else (creator.get("name") or v["author"] or "alguém"),
+                         "url": v["url"], "titulo": v["title"]}, uids=[uid] if uid else [])
         seen_map[cid] = seen[-SEEN_LIMIT:]
     vlog(f"[videos] {posted} vídeos novos avisados")

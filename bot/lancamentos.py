@@ -10,6 +10,7 @@ import re
 import urllib.error
 import urllib.request
 
+from . import chat
 from .discord_api import DiscordError
 from .util import log, vlog
 
@@ -106,4 +107,7 @@ def run(api, cfg, state, fetch=http_json):
                 log(f"[lancamentos] não consegui postar (HTTP {e.status}); tento na próxima")
                 break
             vistos.append(r["id"])
+            chat.avisar(api, cfg, state, "lancamento",
+                        {"nome": nome, "versao": r.get("name") or r.get("tag_name") or "nova versão",
+                         "link": f"<{r['html_url']}>" if r.get("html_url") else "", "url": r.get("html_url", "")})
         entry["vistos"] = vistos[-VISTOS_MAX:]

@@ -714,3 +714,85 @@ class CoresDoGif(unittest.TestCase):
         f = g.convert("RGBA")
         self.assertEqual(f.getpixel((0, 0))[3], 0)
         self.assertEqual(f.getpixel((50, 50))[3], 255)
+
+
+class RedditFallback(unittest.TestCase):
+    def test_tenta_variacoes_ate_funcionar(self):
+        import urllib.error
+        from bot import reddit
+        feed = (b'<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><id>t3_a</id>'
+                b'<title>Xclipse 940 test</title><updated>2026-12-26T10:00:00+00:00</updated>'
+                b'<author><name>u</name></author><link href="https://reddit.com/x"/><content>x</content></entry></feed>')
+        tentativas = []
+
+        def fake(url):
+            tentativas.append(url)
+            if len(tentativas) < 3:
+                raise urllib.error.HTTPError(url, 404, "nf", {}, None)
+            return feed
+        api = FakeAPI()
+        cfg = {"reddit": {"channel_id": "R", "keywords": ["xclipse"]}}
+        state = {}
+        with mock.patch.object(reddit, "http_get", fake):
+            reddit.run(api, cfg, state)
+        self.assertEqual(len(tentativas), 3)
+        self.assertIn("seen", state["reddit"])
+
+    def test_todas_falham_loga_codigos(self):
+        import urllib.error
+        from bot import reddit
+        def fake(url):
+            raise urllib.error.HTTPError(url, 403, "x", {}, None)
+        with mock.patch.object(reddit, "http_get", fake), mock.patch.object(reddit, "log") as lg:
+            reddit.run(FakeAPI(), {"reddit": {"channel_id": "R", "keywords": ["xclipse"]}}, {})
+        self.assertIn("HTTP 403", str(lg.call_args))
+
+
+class ChatCurtinho(unittest.TestCase):
+    def cfg(self):
+        return {"mensagens": {"chat": json.load(open(os.path.join(ROOT, "chat.json"), encoding="utf-8"))}}
+
+    def test_json_valido_e_posta_com_mencao(self):
+        from bot import chat
+        c = self.cfg()
+        for tipo in ("video_taberna", "video_fora", "reddit", "lancamento"):
+            self.assertTrue(c["mensagens"]["chat"][tipo])
+        api, state = FakeAPI(), {}
+        self.assertTrue(chat.avisar(api, c, state, "video_taberna", {"mencao": "<@5>", "url": "https://y"}, uids=["5"], rng=random.Random(1)))
+        call = api.posts()[0]
+        self.assertEqual(call[1], "/channels/1580204216582930474/messages")
+        self.assertIn("<@5>", call[2]["content"])
+        self.assertIn("https://y", call[2]["content"])
+        self.assertEqual(call[2]["allowed_mentions"], {"users": ["5"]})
+
+    def test_nao_repete_e_nao_quebra(self):
+        from bot import chat
+        c, api, state = self.cfg(), FakeAPI(), {}
+        textos = []
+        for _ in range(30):
+            chat.avisar(api, c, state, "reddit", {"url": "u"}, rng=random.Random())
+            textos.append(api.posts()[-1][2]["content"])
+        self.assertTrue(all(a != b for a, b in zip(textos, textos[1:])))
+        api.fail_posts = True
+        self.assertFalse(chat.avisar(api, c, state, "reddit", {"url": "u"}))
+        self.assertFalse(chat.avisar(api, {}, state, "reddit", {}))
+
+    def test_lancamento_sem_preview_e_sem_changelog(self):
+        from bot import lancamentos
+        cfg = {"mensagens": {"lancamentos": {"channel_id": "L", "repos": [{"nome": "P", "repo": "a/b"}]},
+                             "chat": self.cfg()["mensagens"]["chat"]}}
+        api, state = FakeAPI(), {}
+        rel = lambda i: {"id": i, "name": f"v{i}", "html_url": f"https://x/{i}", "published_at": f"2026-12-{i:02d}T00:00:00Z",
+                         "body": "CHANGELOG SECRETO", "assets": []}
+        lancamentos.run(api, cfg, state, fetch=lambda u: [rel(1)])
+        lancamentos.run(api, cfg, state, fetch=lambda u: [rel(1), rel(2)])
+        chat_posts = [c for c in api.posts() if c[1] == "/channels/1580204216582930474/messages"]
+        self.assertEqual(len(chat_posts), 1)
+        self.assertIn("<https://x/2>", chat_posts[0][2]["content"])
+        self.assertNotIn("CHANGELOG", chat_posts[0][2]["content"])
+
+    def test_video_avisa_no_chat(self):
+        from bot import videos
+        v = {"title": "T", "url": "https://y", "author": "A"}
+        # o texto de render_message continua igual; o aviso do chat é feito em run (coberto pelos testes de vídeos)
+        self.assertIn("https://y", videos.render_message({}, "fora", {"name": "N"}, v))

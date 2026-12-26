@@ -254,6 +254,21 @@ class VideosTest(unittest.TestCase):
         self.run_videos()
         self.assertEqual(len(self.api.posts()), 1)  # não repete
 
+    def test_novo_video_tambem_avisa_no_chat(self):
+        import json as _j
+        self.cfg["mensagens"] = {"chat": {"channel_id": "CH", "video_taberna": [{"texto": "viram? {mencao} {url}"}]}}
+        self.run_videos()
+        self.xml = feed([
+            ("v1", "Antigo", "2026-12-01T10:00:00+00:00", "https://www.youtube.com/watch?v=v1"),
+            ("v2", "Novo vídeo", "2026-12-10T09:00:00+00:00", "https://www.youtube.com/watch?v=v2")])
+        self.run_videos()
+        chat_posts = [c for c in self.api.posts() if c[1] == "/channels/CH/messages"]
+        self.assertEqual(len(chat_posts), 1)
+        self.assertEqual(chat_posts[0][2]["content"], "viram? <@111> https://www.youtube.com/watch?v=v2")
+        self.assertEqual(chat_posts[0][2]["allowed_mentions"], {"users": ["111"]})
+        self.run_videos()
+        self.assertEqual(len([c for c in self.api.posts() if c[1] == "/channels/CH/messages"]), 1)
+
     def test_old_unseen_video_is_skipped(self):
         self.run_videos()
         self.xml = feed([("v9", "Velhíssimo", "2026-11-01T10:00:00+00:00", "https://www.youtube.com/watch?v=v9")])

@@ -7,9 +7,11 @@ import datetime
 import html
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+from . import chat
 from .discord_api import DiscordError
 from .util import log, vlog
 
@@ -68,17 +70,32 @@ def matches(entry, keywords):
     return any(k.lower() in hay for k in keywords)
 
 
+def feed_urls(sub, keywords):
+    q = urllib.parse.quote(" OR ".join(keywords)) if keywords else ""
+    urls = [f"https://www.reddit.com/r/{sub}/new/.rss?limit=100",
+            f"https://www.reddit.com/r/{sub}/new.rss?limit=100",
+            f"https://old.reddit.com/r/{sub}/new/.rss?limit=100"]
+    if q:
+        urls.append(f"https://www.reddit.com/r/{sub}/search.rss?q={q}&restrict_sr=1&sort=new&limit=100")
+        urls.append(f"https://old.reddit.com/r/{sub}/search.rss?q={q}&restrict_sr=on&sort=new&limit=100")
+    return urls
+
+
 def run(api, cfg, state, now=None):
     rc = cfg["reddit"]
     now = now or datetime.datetime.now(datetime.timezone.utc)
     sub = rc.get("subreddit", "EmulationOnAndroid")
-    try:
-        entries = parse_feed(http_get(f"https://www.reddit.com/r/{sub}/new/.rss?limit=100"))
-    except urllib.error.HTTPError as e:
-        log(f"[reddit] o Reddit recusou a leitura do feed (HTTP {e.code}); tento de novo na próxima")
-        return
-    except Exception as e:
-        log(f"[reddit] não consegui ler o feed ({type(e).__name__}); tento de novo na próxima")
+    entries, falhas = None, []
+    for url in feed_urls(sub, rc.get("keywords", [])):  # o Reddit costuma recusar endereços/servidores; tenta variações
+        try:
+            entries = parse_feed(http_get(url))
+            break
+        except urllib.error.HTTPError as e:
+            falhas.append(f"HTTP {e.code}")
+        except Exception as e:
+            falhas.append(type(e).__name__)
+    if entries is None:
+        log(f"[reddit] o Reddit recusou a leitura do feed ({', '.join(falhas)}); tento de novo na próxima")
         return
     st = state.setdefault("reddit", {})
     seen = st.get("seen")
@@ -108,6 +125,7 @@ def run(api, cfg, state, now=None):
                 log(f"[reddit] não consegui postar ({err.status}), tento na próxima")
                 break
             posted += 1
+            chat.avisar(api, cfg, state, "reddit", {"url": e["url"], "titulo": e["title"], "autor": e["author"]})
         seen.append(e["id"])
     st["seen"] = seen[-SEEN_LIMIT:]
     vlog(f"[reddit] {posted} posts avisados")
