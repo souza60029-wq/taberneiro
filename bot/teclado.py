@@ -27,7 +27,8 @@ from .levels import fetch_new
 from .util import log, vlog
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXT = (".gif", ".png", ".webp", ".jpg", ".jpeg")
+EXT = (".gif", ".png", ".webp", ".jpg", ".jpeg", ".mp4", ".webm")
+VIDEO_EXT = (".mp4", ".webm")  # itens com som: vão como arquivo anexado, não como link
 LIMITE_ARQUIVO = 256 * 1024
 LIMITE_DOWNLOAD = 30 * 1024 * 1024
 TIPOS_TEXTO = {0, 5}  # canais de texto e de anúncio
@@ -175,6 +176,24 @@ def converter_video(dados, tamanho=64, limite=LIMITE_ARQUIVO):
         return out, "gif"
 
 
+def converter_som(dados, tamanho=64, limite=1_500_000):
+    """Mantém o som: vídeo curto (até 8 s) em MP4 pequeno, que o Discord toca no próprio chat."""
+    ff = _ffmpeg()
+    lado = max(tamanho * 5, 320)
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = os.path.join(d, "in"), os.path.join(d, "out.mp4")
+        open(src, "wb").write(dados)
+        for lado_t, crf in ((lado, 30), (int(lado * 0.75), 34), (int(lado * 0.5), 38)):
+            vf = f"scale='min({lado_t},iw)':'min({lado_t},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+            subprocess.run([ff, "-y", "-loglevel", "error", "-t", "8", "-i", src, "-vf", vf, "-c:v", "libx264",
+                            "-pix_fmt", "yuv420p", "-crf", str(crf), "-preset", "veryfast", "-c:a", "aac", "-b:a", "64k",
+                            "-movflags", "+faststart", dst], check=True, timeout=180)
+            out = open(dst, "rb").read()
+            if len(out) <= limite:
+                break
+        return out, "mp4"
+
+
 def converter(dados, tamanho=64):
     if _e_video(dados):
         return converter_video(dados, tamanho)
@@ -214,7 +233,7 @@ def _canais(api, cfg):
     return [c["id"] for c in rows if c.get("type") in TIPOS_TEXTO]
 
 
-def processar_comandos(api, cfg, state, pasta, baixar_fn, converter_fn):
+def processar_comandos(api, cfg, state, pasta, baixar_fn, converter_fn, som_fn=None):
     tc = cfg["mensagens"]["teclado"]
     st = state.setdefault("moji", {})
     cursores = st.setdefault("cursores", {})
@@ -252,12 +271,12 @@ def processar_comandos(api, cfg, state, pasta, baixar_fn, converter_fn):
                 continue
             m.setdefault("channel_id", ch)
             try:
-                _um_comando(api, cfg, pasta, m, partes[1:], baixar_fn, converter_fn)
+                _um_comando(api, cfg, pasta, m, partes[1:], baixar_fn, converter_fn, som_fn)
             except Exception as e:  # um comando com problema não derruba o resto
                 log(f"[teclado] erro ao executar um comando: {type(e).__name__}")
 
 
-def _um_comando(api, cfg, pasta, m, args, baixar_fn, converter_fn):
+def _um_comando(api, cfg, pasta, m, args, baixar_fn, converter_fn, som_fn=None):
     nome = slug(args[0]) if args else ""
     teclado = slug(args[1]) if len(args) > 1 else "geral"
     if not nome or not teclado:
@@ -276,7 +295,9 @@ def _um_comando(api, cfg, pasta, m, args, baixar_fn, converter_fn):
     if any(os.path.exists(os.path.join(destino, nome + e)) for e in EXT):
         return _responder(api, m, f"Já existe `{nome}` no teclado `{teclado}`. Escolha outro nome.")
     try:
-        saida, ext = converter_fn(baixar_fn(url), cfg["mensagens"]["teclado"].get("tamanho", 64))
+        com_som = len(args) > 2 and fold(args[2]) in ("som", "audio", "video")
+        conv = (som_fn or converter_som) if com_som else converter_fn
+        saida, ext = conv(baixar_fn(url), cfg["mensagens"]["teclado"].get("tamanho", 64))
     except Exception as e:  # download, formato ou conversão
         log(f"[teclado] não consegui converter uma mídia: {type(e).__name__}")
         return _responder(api, m, "Não consegui converter essa mídia. Tente outra.")
@@ -321,11 +342,16 @@ def _topico(api, cfg, st, teclado):
     return tid
 
 
-def _postar(api, cfg, st, teclado, texto):
+def _postar(api, cfg, st, teclado, texto, arquivo=None):
     for tentativa in (1, 2):
         tid = _topico(api, cfg, st, teclado)
         try:
-            return tid, api.post(f"/channels/{tid}/messages", {"content": texto, "allowed_mentions": {"parse": []}})
+            corpo = {"content": texto, "allowed_mentions": {"parse": []}}
+            if arquivo:  # vídeo com som: sobe o arquivo na mensagem
+                nome, dados = arquivo
+                tipo = "video/webm" if nome.endswith(".webm") else "video/mp4"
+                return tid, api.post_file(f"/channels/{tid}/messages", corpo, nome, dados, content_type=tipo)
+            return tid, api.post(f"/channels/{tid}/messages", corpo)
         except DiscordError as e:
             st["topicos"].pop(teclado, None)
             if tentativa == 2 or e.status not in (404, 400, 403):
@@ -357,7 +383,11 @@ def sincronizar(api, cfg, state, pasta, repo, branch):
             pend.add(chave)
             continue
         try:
-            tid, msg = _postar(api, cfg, st, t, link(repo, branch, t, f))
+            if f.lower().endswith(VIDEO_EXT):
+                with open(os.path.join(pasta, t, f), "rb") as fh:
+                    tid, msg = _postar(api, cfg, st, t, f"🔊 **{os.path.splitext(f)[0]}**", (f, fh.read()))
+            else:
+                tid, msg = _postar(api, cfg, st, t, link(repo, branch, t, f))
         except DiscordError as e:
             log(f"[teclado] não consegui postar (HTTP {e.status}); tento na próxima")
             continue
@@ -367,10 +397,10 @@ def sincronizar(api, cfg, state, pasta, repo, branch):
     vlog(f"[teclado] {len(arquivos)} imagens, {len(st['pendentes'])} aguardando")
 
 
-def run(api, cfg, state, pasta=None, repo=None, branch=None, baixar_fn=baixar, converter_fn=converter):
+def run(api, cfg, state, pasta=None, repo=None, branch=None, baixar_fn=baixar, converter_fn=converter, som_fn=None):
     pasta = pasta or os.path.join(ROOT, "emojis")
     repo = repo or os.environ["GITHUB_REPOSITORY"]
     branch = branch or os.environ.get("TECLADO_BRANCH", "main")
     state.pop("teclado", None)  # estado da versão antiga
-    processar_comandos(api, cfg, state, pasta, baixar_fn, converter_fn)
+    processar_comandos(api, cfg, state, pasta, baixar_fn, converter_fn, som_fn)
     sincronizar(api, cfg, state, pasta, repo, branch)

@@ -796,3 +796,57 @@ class ChatCurtinho(unittest.TestCase):
         v = {"title": "T", "url": "https://y", "author": "A"}
         # o texto de render_message continua igual; o aviso do chat é feito em run (coberto pelos testes de vídeos)
         self.assertIn("https://y", videos.render_message({}, "fora", {"name": "N"}, v))
+
+
+class TecladoComSom(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from bot import teclado
+        self.t = teclado
+        self.dir = tempfile.mkdtemp()
+        self.cfg = cfg_tec()
+        self.api = FakeG()
+        self.state = {}
+        self.api.messages["chat"] = [{"id": sf(BASE - 100), "type": 0, "author": {"id": "U"}, "content": "x"}]
+
+    def go(self, **kw):
+        self.t.run(self.api, self.cfg, self.state, pasta=self.dir, repo="o/r", branch="main",
+                   baixar_fn=lambda u: b"DADOS", converter_fn=lambda d, t: (b"GIF", "gif"), **kw)
+
+    def test_video_vai_como_anexo(self):
+        os.makedirs(os.path.join(self.dir, "emocoes"))
+        open(os.path.join(self.dir, "emocoes", "no-se.mp4"), "wb").write(b"MP4DATA")
+        self.go()
+        self.go()
+        self.assertEqual(len(self.api.files), 1)
+        path, body, nome, tam = self.api.files[0]
+        self.assertEqual((nome, tam), ("no-se.mp4", 7))
+        self.assertIn("no-se", body["content"])
+        self.go()
+        self.assertEqual(len(self.api.files), 1)
+
+    def test_comando_com_som_usa_conversor_de_video(self):
+        self.go()
+        m = {"id": sf(BASE + 5, 10), "type": 19, "author": {"id": "OWNER"}, "content": "!moji no-se emocoes som",
+             "message_reference": {"message_id": "O", "channel_id": "chat"}, "referenced_message": media_msg(1)}
+        self.api.messages["chat"].append(m)
+        usados = []
+        self.go(som_fn=lambda d, t: (usados.append(1) or b"MP4", "mp4"))
+        self.assertEqual(usados, [1])
+        self.assertTrue(os.path.exists(os.path.join(self.dir, "emocoes", "no-se.mp4")))
+
+    @unittest.skipUnless(__import__("shutil").which("ffmpeg"), "sem ffmpeg")
+    def test_converter_som_mantem_audio(self):
+        import subprocess, tempfile
+        from bot import teclado
+        d = tempfile.mkdtemp()
+        src = os.path.join(d, "a.mp4")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=640x640:rate=30:duration=2",
+                        "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-pix_fmt", "yuv420p", "-shortest", src], check=True)
+        out, ext = teclado.converter_som(open(src, "rb").read(), 64)
+        open(os.path.join(d, "o.mp4"), "wb").write(out)
+        info = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", os.path.join(d, "o.mp4")],
+                              capture_output=True, text=True).stdout
+        self.assertIn("audio", info)
+        self.assertIn("video", info)
+        self.assertLessEqual(len(out), 1_500_000)
