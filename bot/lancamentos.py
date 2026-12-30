@@ -18,6 +18,7 @@ UA = "taberna-bot/1.0"
 MAX_POR_REPO = 3
 VISTOS_MAX = 30
 DESC_MAX = 3500
+DESC_EMBED = 700  # o embed das atualizações é um resumo; o botão leva ao changelog completo
 COR = 0xFB876A
 
 
@@ -51,14 +52,22 @@ def limpar(texto, limite=DESC_MAX):
     corte = t[:limite]
     if "\n" in corte:
         corte = corte[:corte.rindex("\n")]
+    elif " " in corte:
+        corte = corte[:corte.rindex(" ")]
     return corte.rstrip() + "\n…"
 
 
+def titulo_versao(nome, rel):
+    """"Nome versão", sem repetir o nome quando a versão já o traz (ex.: "Peanuts Native 0.2.3")."""
+    versao = rel.get("name") or rel.get("tag_name") or "nova versão"
+    return versao if nome.lower() in versao.lower() else f"{nome} {versao}"
+
+
 def montar(nome, rel, etiqueta=None, ping=None):
-    tag = rel.get("name") or rel.get("tag_name") or "nova versão"
+    titulo = titulo_versao(nome, rel)
     aviso = "🧪 Pré-lançamento\n\n" if rel.get("prerelease") else ""
-    corpo = limpar(rel.get("body")) or "Sem changelog nesta versão."
-    embed = {"title": f"🚀 {nome}: {tag}"[:256], "url": rel.get("html_url"),
+    corpo = limpar(rel.get("body"), DESC_EMBED) or "Sem changelog nesta versão."
+    embed = {"title": f"🚀 {titulo}"[:256], "url": rel.get("html_url"),
              "description": aviso + corpo, "color": COR}
     if rel.get("published_at"):
         embed["timestamp"] = rel["published_at"]
@@ -68,12 +77,25 @@ def montar(nome, rel, etiqueta=None, ping=None):
     body = {"embeds": [embed], "allowed_mentions": {"parse": []}}
     if etiqueta or ping:  # etiqueta no texto da mensagem: aparece na notificação
         cab = f"<@&{ping}> " if ping else ""
-        body["content"] = f"{cab}{etiqueta or ''} · {nome}: {rel.get('name') or rel.get('tag_name') or 'nova versão'}"[:300]
+        body["content"] = f"{cab}{etiqueta or ''} · {titulo}"[:300]
     if ping:
         body["allowed_mentions"] = {"roles": [ping]}
     if botoes:
         body["components"] = [{"type": 1, "components": botoes}]
     return body
+
+
+def montar_topico(nome, rel, tag_id=None):
+    """Post de fórum: título = nome + versão; texto = changelog e, embaixo, o link da versão."""
+    titulo = titulo_versao(nome, rel)
+    texto = limpar(rel.get("body"), 1700) or "Sem changelog nesta versão."
+    if rel.get("html_url"):
+        texto += f"\n\n🔗 **Versão no GitHub:** <{rel['html_url']}>"
+    corpo = {"name": titulo[:100], "auto_archive_duration": 10080,
+             "message": {"content": texto[:2000], "allowed_mentions": {"parse": []}}}
+    if tag_id:
+        corpo["applied_tags"] = [tag_id]
+    return corpo
 
 
 def run(api, cfg, state, fetch=http_json):
@@ -100,9 +122,17 @@ def run(api, cfg, state, fetch=http_json):
         for r in rels:
             if r["id"] not in vistos and r not in novos:
                 vistos.append(r["id"])  # excedente: marca como visto sem postar
+        forum = item.get("forum_id")
+        if forum and item.get("so_oficiais", True):  # fórum só recebe versões oficiais (sem pré-lançamento)
+            for r in [x for x in novos if x.get("prerelease")]:
+                vistos.append(r["id"])
+            novos = [x for x in novos if not x.get("prerelease")]
         for r in novos:
             try:
-                api.post(f"/channels/{canal}/messages", montar(nome, r, lc.get("tag"), lc.get("ping")))
+                if forum:
+                    api.post(f"/channels/{forum}/threads", montar_topico(nome, r, item.get("tag_id")))
+                else:
+                    api.post(f"/channels/{canal}/messages", montar(nome, r, lc.get("tag"), lc.get("ping")))
             except DiscordError as e:
                 log(f"[lancamentos] não consegui postar (HTTP {e.status}); tento na próxima")
                 break

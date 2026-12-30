@@ -1,0 +1,102 @@
+{
+  "fuso_horas": -3,
+  "canal_avisos": "1580204216582930474",
+  "niveis_thresholds": [
+    0,
+    350,
+    800,
+    1770,
+    2905,
+    3680,
+    4485,
+    5600,
+    6680,
+    8300
+  ],
+  "xp_dobrado": {
+    "ativo": true,
+    "dias": [
+      "sex",
+      "sab"
+    ],
+    "multiplicador": 2,
+    "ate": "domingo 00h",
+    "tag": "🍻 **XP EM DOBRO**",
+    "inicio": [
+      {
+        "texto": "Abriram o barril! Até {ate}, cada mensagem vale **o dobro de XP**. Bora conversar, hóspedes! 🍺"
+      },
+      {
+        "texto": "Sextou na Taberna! O **XP dobrado** já está valendo até {ate}. 🔥"
+      },
+      {
+        "texto": "A casa está animada: **XP em dobro** liberado até {ate}. Aproveitem! 🎻"
+      }
+    ],
+    "fim": [
+      {
+        "texto": "Acabou o barril! O XP voltou ao normal. Até a próxima sexta, hóspedes. 🌙"
+      },
+      {
+        "texto": "Fim do XP em dobro. Quem aproveitou, aproveitou! Volta na sexta. 🕯️"
+      },
+      {
+        "texto": "A festa deu uma pausa: XP normal até sexta. 🍻"
+      }
+    ]
+  },
+  "semana": {
+    "ativo": true,
+    "anuncio_apos_horas": 36,
+    "canais": [
+      "1580204216582930474"
+    ],
+    "cargo_destaque_id": "",
+    "tag": "🏆 **DESTAQUES DA SEMANA**",
+    "frases": [
+      {
+        "texto": "A semana fechou! Quem mais animou a Taberna:"
+      },
+      {
+        "texto": "O livro de contas da semana foi fechado. Os hóspedes que mais conversaram:"
+      },
+      {
+        "texto": "Os barris falaram! Estes foram os destaques da semana:"
+      }
+    ]
+  },
+  "rank": {
+    "ativo": true,
+    "canais": [
+      "1580204216582930474",
+      "1580204345696452718"
+    ],
+    "comandos": [
+      "!rank"
+    ],
+    "top": 10,
+    "apagar_apos_s": 3600,
+    "cooldown_s": 600
+  },
+  "permissoes": {
+    "usuarios": [
+      "1505337693826191400"
+    ],
+    "cargos": {
+      "DTB": "",
+      "GER": "",
+      "REC": ""
+    },
+    "comandos": {
+      "moji": [
+        "DTB",
+        "GER"
+      ],
+      "vote": [
+        "DTB",
+        "GER",
+        "REC"
+      ]
+    }
+  }
+}

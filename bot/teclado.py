@@ -22,6 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import permissoes
 from .discord_api import DiscordError
 from .levels import fetch_new
 from .util import log, vlog
@@ -238,7 +239,7 @@ def processar_comandos(api, cfg, state, pasta, baixar_fn, converter_fn, som_fn=N
     st = state.setdefault("moji", {})
     cursores = st.setdefault("cursores", {})
     comando = tc.get("comando", "!moji").lower()
-    donos = None
+    cache_perm = {}
     try:  # sem o "Message Content Intent" o Discord entrega as mensagens com o texto vazio
         flags = api.get("/applications/@me").get("flags", 0)
         if not flags & ((1 << 18) | (1 << 19)):
@@ -263,11 +264,8 @@ def processar_comandos(api, cfg, state, pasta, baixar_fn, converter_fn, som_fn=N
             if not partes or partes[0].lower() != comando or (m.get("author") or {}).get("bot"):
                 continue
             log("[teclado] comando !moji recebido")
-            if donos is None:
-                g = api.get(f"/guilds/{cfg['guild_id']}")
-                donos = {str(g.get("owner_id"))} | {str(x) for x in tc.get("admin_user_ids", [])}
-            if m["author"]["id"] not in donos:
-                log("[teclado] comando ignorado: quem mandou não é o dono do servidor nem está em admin_user_ids")
+            if not permissoes.pode(api, cfg, m["author"]["id"], "moji", cache_perm, tc.get("admin_user_ids", [])):
+                log("[teclado] comando ignorado: quem mandou não é o dono, nem admin_user_ids, nem tem cargo liberado")
                 continue
             m.setdefault("channel_id", ch)
             try:

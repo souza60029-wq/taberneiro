@@ -18,6 +18,11 @@ def _nome(uid, nomes):
 MEDALHAS = ["🥇", "🥈", "🥉"]
 
 
+def _ordem_id(uid):
+    """Desempate estável entre quem tem o mesmo XP (o ID mais antigo primeiro)."""
+    return (0, int(uid)) if str(uid).isdigit() else (1, str(uid))
+
+
 def enabled(cfg):
     if not cfg.get("mensagens", {}).get("quadro", {}).get("channel_id"):
         return "quadro.channel_id vazio"

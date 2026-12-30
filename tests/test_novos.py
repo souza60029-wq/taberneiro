@@ -234,7 +234,7 @@ class Lancamentos(unittest.TestCase):
         self.l.run(self.api, self.cfg, self.state, fetch=lambda u: [self.rel(3), self.rel(1), self.rel(2), self.rel(4, draft=True)])
         self.assertEqual(len(self.api.posts()), 1)
         body = self.api.posts()[0][2]
-        self.assertIn("P: v3", body["embeds"][0]["title"])
+        self.assertEqual(body["embeds"][0]["title"], "🚀 P v3")
         self.assertNotIn("img", body["embeds"][0]["description"])
         botoes = body["components"][0]["components"]
         self.assertEqual([b["label"] for b in botoes], ["Ver no GitHub do desenvolvedor"])
@@ -850,3 +850,55 @@ class TecladoComSom(unittest.TestCase):
         self.assertIn("audio", info)
         self.assertIn("video", info)
         self.assertLessEqual(len(out), 1_500_000)
+
+
+class QuasarNoForum(unittest.TestCase):
+    def setUp(self):
+        from bot import lancamentos
+        self.l = lancamentos
+        self.cfg = {"mensagens": {"lancamentos": {"channel_id": "L", "repos": [
+            {"nome": "RADV Quasar", "repo": "a/q", "forum_id": "DRV", "tag_id": "TG"},
+            {"nome": "Outro", "repo": "a/o"}]}}}
+        self.api = FakeAPI()
+        self.state = {}
+
+    def rel(self, i, **kw):
+        r = {"id": i, "name": f"v{i}.0", "tag_name": f"v{i}.0", "html_url": f"https://x/{i}",
+             "published_at": f"2026-12-{i:02d}T00:00:00Z", "body": "- melhora texturas\n- corrige travamento", "assets": []}
+        r.update(kw)
+        return r
+
+    def test_versao_oficial_vira_topico_e_prerelease_nao(self):
+        self.cfg["mensagens"]["lancamentos"]["repos"] = self.cfg["mensagens"]["lancamentos"]["repos"][:1]
+        self.l.run(self.api, self.cfg, self.state, fetch=lambda u: [self.rel(1)])
+        self.assertEqual(self.api.posts(), [])
+        self.l.run(self.api, self.cfg, self.state, fetch=lambda u: [self.rel(1), self.rel(2), self.rel(3, prerelease=True)])
+        posts = [c for c in self.api.posts() if c[1] == "/channels/DRV/threads"]
+        self.assertEqual(len(posts), 1)
+        corpo = posts[0][2]
+        self.assertEqual(corpo["name"], "RADV Quasar v2.0")
+        self.assertIn("melhora texturas", corpo["message"]["content"])
+        self.assertTrue(corpo["message"]["content"].rstrip().endswith("<https://x/2>"))
+        self.assertEqual(corpo["applied_tags"], ["TG"])
+        self.assertEqual([c for c in self.api.posts() if c[1] == "/channels/L/messages"], [])  # não vai para atualizações
+        self.l.run(self.api, self.cfg, self.state, fetch=lambda u: [self.rel(1), self.rel(2), self.rel(3, prerelease=True)])
+        self.assertEqual(len([c for c in self.api.posts() if "threads" in c[1]]), 1)
+
+    def test_titulo_nao_duplica_nome(self):
+        c = self.l.montar_topico("RADV Quasar", {"name": "RADV Quasar 1.0", "body": "x", "html_url": "https://x"})
+        self.assertEqual(c["name"], "RADV Quasar 1.0")
+        self.assertNotIn("applied_tags", c)
+        grande = self.l.montar_topico("P", {"name": "v", "body": "linha\n" * 2000, "html_url": "https://x"})
+        self.assertLessEqual(len(grande["message"]["content"]), 2000)
+
+
+class DesligarReddit(unittest.TestCase):
+    def test_desligados(self):
+        from bot import main, reddit
+        cfg = {"videos": {"channel_id": "V"}, "reddit": {"channel_id": "R", "keywords": ["x"]},
+               "mensagens": {"lancamentos": {"channel_id": "L"},
+                             "atualizacoes": {"channel_id": "U", "desligados": ["reddit"], "tags": {}}}}
+        main.aplicar_atualizacoes(cfg)
+        self.assertEqual(cfg["reddit"]["channel_id"], "")
+        self.assertIsNotNone(reddit.enabled(cfg))
+        self.assertEqual(cfg["videos"]["channel_id"], "U")

@@ -78,7 +78,7 @@ Para ler o histórico no seu computador: `openssl enc -d -aes-256-cbc -pbkdf2 -i
 
 ## Quadro de levels
 
-Crie um canal só de leitura, copie o ID e cole em `quadro.channel_id` no `mensagens.json`. O bot mantém 2 mensagens nele (escada de níveis gerada do `config.json` e quadro de honra com o top 10) e só as edita quando algo muda. Vazio = desligado.
+Crie um canal só de leitura, copie o ID e cole em `quadro.channel_id` no `mensagens.json`. O bot mantém 2 mensagens nele (escada de níveis gerada do `config.json` e quadro de honra com o top 10) e só as edita quando algo muda. Vazio = desligado. (Hoje está desligado por `atualizacoes.json` > `desligados`; o `!rank` e o destaque semanal o substituem.)
 
 ## Lançamentos
 
@@ -86,10 +86,20 @@ Crie um canal só de leitura, copie o ID e cole em `quadro.channel_id` no `mensa
 
 ## Teclado de emojis
 
-Fórum (`teclado.json` → `forum_id`): cada tópico é um teclado. O dono do servidor (ou quem estiver em `admin_user_ids`) responde a uma mensagem que tenha GIF ou imagem com `!moji nome teclado`. O bot reduz a mídia para 64 px, guarda em `emojis/<teclado>/<nome>.gif` e, na execução seguinte, posta o link no tópico do teclado (cria o tópico se não existir). Para usar: segure a mensagem do link, copie o texto e cole no chat. Para remover: apague o arquivo da pasta e o bot apaga a mensagem.
+Fórum (`teclado.json` → `forum_id`): cada tópico é um teclado. O dono do servidor, quem estiver em `admin_user_ids` ou quem tiver um cargo liberado em `engajamento.json` > `permissoes` responde a uma mensagem que tenha GIF ou imagem com `!moji nome teclado`. O bot reduz a mídia para 64 px, guarda em `emojis/<teclado>/<nome>.gif` e, na execução seguinte, posta o link no tópico do teclado (cria o tópico se não existir). Para usar: segure a mensagem do link, copie o texto e cole no chat. Para remover: apague o arquivo da pasta e o bot apaga a mensagem.
 
 Requisitos: **Message Content Intent** ligado no Portal de Desenvolvedores; o workflow precisa de `git add -A data emojis`; o TXB precisa de Ver canal, Enviar mensagens, Enviar mensagens em tópicos e Criar tópicos públicos no fórum. Pillow e ffmpeg são instalados sozinhos, só quando um comando precisar.
 
 ## Canal único de atualizações (opcional)
 
 `atualizacoes.json`: `tags` são etiquetas na 1ª linha das mensagens (aparecem na notificação): 🚀 LANÇAMENTO, 📰 CONTEÚDO (vídeos e Reddit) e 🎉 LEVEL UP. Se `channel_id` estiver preenchido, lançamentos, vídeos, Reddit e level up vão todos para esse canal; vazio, cada um segue no seu canal.
+
+## XP em dobro, destaque semanal e !rank
+
+Tudo em `engajamento.json` (horários no fuso de Brasília):
+
+- `xp_dobrado`: nos dias de `dias` (padrão sexta e sábado, de sexta 00:00 até domingo 00:00) cada mensagem vale `multiplicador` vezes o XP. O bot avisa no `canal_avisos` quando começa e quando acaba.
+- `semana`: a semana vai de domingo 00:00 a domingo 00:00. Na segunda ao meio-dia (`anuncio_apos_horas`: 36) o bot anuncia os 3 que mais ganharam XP nos `canais`. Se `cargo_destaque_id` tiver um cargo, ele passa para a vencedora.
+- `niveis_thresholds`: XP necessário por nível (vale no lugar do `config.json`; precisa ter o mesmo tamanho que `names`).
+- `rank`: qualquer pessoa escreve `!rank` em um dos `canais`; o bot responde marcando quem pediu, com o top 10 e a posição dela, e apaga a resposta depois de `apagar_apos_s` (3600). Cada pessoa só pode pedir de novo depois de `cooldown_s`. Precisa do Message Content Intent.
+- `permissoes`: `usuarios` (IDs sempre liberados), `cargos` (ID de DTB, GER, REC) e `comandos` (quais cargos usam `moji` e `vote`). O dono do servidor sempre pode.

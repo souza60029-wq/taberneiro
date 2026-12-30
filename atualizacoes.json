@@ -6,10 +6,14 @@
     "levelup": "🎉 **LEVEL UP**"
   },
   "canais": {
-    "levelup": "1580204823347994714"
+    "levelup": "1580204216582930474"
   },
   "pings": {
     "lancamento": "",
     "conteudo": ""
-  }
+  },
+  "desligados": [
+    "reddit",
+    "quadro"
+  ]
 }

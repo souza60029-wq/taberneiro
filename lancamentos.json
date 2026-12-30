@@ -24,6 +24,13 @@
     {
       "nome": "Peanuts Native",
       "repo": "igawa6/peanuts-native"
+    },
+    {
+      "nome": "RADV Quasar",
+      "repo": "avavo/RadvQuasar",
+      "forum_id": "1580324061811179643",
+      "tag_id": "",
+      "so_oficiais": true
     }
   ]
 }

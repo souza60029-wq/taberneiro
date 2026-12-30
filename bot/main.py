@@ -1,7 +1,8 @@
 import os
 import sys
 
-from . import forcados, lancamentos, levels, marcos, members, modlog, quadro, reddit, teclado, videos
+from . import (engajamento, forcados, lancamentos, levels, marcos, members, modlog, quadro, rank, reddit,
+               teclado, videos)
 from .discord_api import DiscordAPI
 from .history import History
 from .util import load_json, log, save_json, scrub
@@ -28,6 +29,21 @@ def aplicar_atualizacoes(cfg):
             alvo["channel_id"] = canais[tipo]
         if pings.get(tipo):  # cargo que recebe notificação
             alvo["ping"] = pings[tipo]
+    for nome in at.get("desligados", []):  # módulos desligados sem mexer no config.json
+        alvo = {"reddit": cfg.get("reddit"), "videos": cfg.get("videos"),
+                "lancamentos": cfg["mensagens"].get("lancamentos"),
+                "quadro": cfg["mensagens"].get("quadro")}.get(nome)
+        if alvo is not None:
+            alvo["channel_id"] = ""
+
+
+def aplicar_engajamento(cfg):
+    """engajamento.json -> "niveis_thresholds": novos valores de XP por nível, sem mexer no config.json.
+    Só vale se tiver o mesmo tamanho da lista de nomes (senão o módulo de níveis desligaria)."""
+    novos = cfg["mensagens"].get("engajamento", {}).get("niveis_thresholds")
+    lc = cfg.get("levels", {})
+    if novos and len(novos) == len(lc.get("names", [])):
+        lc["thresholds"] = list(novos)
 
 
 def main():
@@ -42,7 +58,9 @@ def main():
     cfg["mensagens"]["chat"] = load_json("chat.json", {})
     cfg["mensagens"]["forcados"] = load_json("forcados.json", {})
     cfg["mensagens"]["atualizacoes"] = load_json("atualizacoes.json", {})
+    cfg["mensagens"]["engajamento"] = load_json("engajamento.json", {})
     aplicar_atualizacoes(cfg)
+    aplicar_engajamento(cfg)
     shared = {}  # dados passados entre módulos na mesma execução (não são salvos)
     state = load_json(STATE_PATH, {})
     history = History(load_json(HISTORY_PATH, {}))
@@ -52,6 +70,8 @@ def main():
         ("membros", members.enabled, lambda: members.run(api, cfg, state, shared)),
         ("mod", modlog.enabled, lambda: modlog.run(api, cfg, state, history)),
         ("niveis", levels.enabled, lambda: levels.run(api, cfg, state, history)),
+        ("engajamento", engajamento.enabled, lambda: engajamento.run(api, cfg, state, shared)),
+        ("rank", rank.enabled, lambda: rank.run(api, cfg, state, shared)),
         ("forcados", forcados.enabled, lambda: forcados.run(api, cfg, state)),
         ("marcos", marcos.enabled, lambda: marcos.run(api, cfg, state)),
         ("videos", videos.enabled, lambda: videos.run(api, cfg, state)),

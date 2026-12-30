@@ -5,7 +5,7 @@ guardado). Funciona por consulta periódica à API REST, sem ficar conectado.
 """
 import random
 
-from . import avisos
+from . import avisos, engajamento
 from .discord_api import DiscordError
 from .util import log, snowflake_ts, vlog
 
@@ -109,7 +109,12 @@ def run(api, cfg, state, history, rng=random):
         if ts - u["last_xp_ts"] < cooldown:
             continue
         u["last_xp_ts"] = ts
-        u["xp"] += rng.randint(lo, hi)
+        ganho = rng.randint(lo, hi)
+        mult = engajamento.multiplicador(cfg, ts)  # XP em dobro no fim de semana
+        if mult != 1:
+            ganho = int(round(ganho * mult))
+        u["xp"] += ganho
+        engajamento.registrar(cfg, state, uid, ganho, ts)  # soma na semana (destaque semanal)
         if uid not in touched:
             touched.append(uid)
 
